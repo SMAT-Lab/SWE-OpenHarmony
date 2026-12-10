@@ -3,7 +3,7 @@
 Official benchmark, evaluators, reference patches, and **HomeTrans** cross-ecosystem construction workflow for the AAAI 2027 paper:
 
 > **Bootstrapping Executable Tasks for Emerging Software Ecosystems: Cross-Ecosystem Construction of SWE-OpenHarmony**  
-> Zhihao Lin, Mingyi Zhou, Yue Li, Kui Liu, Gang Fan, Li Li, Han Hu
+> Zhihao Lin, Han Hu, Mingyi Zhou, Yue Li, Kui Liu, Gang Fan, Li Li
 
 - **Code & Evaluators**: https://github.com/SMAT-Lab/SWE-OpenHarmony
 - **Dataset & Prebuilt Gold HAPs (Hugging Face)**: https://huggingface.co/datasets/mathieu123/SWE-OpenHarmony
@@ -266,7 +266,7 @@ If you use SWE-OpenHarmony or HomeTrans in your research, please cite:
 ```bibtex
 @inproceedings{sweopenharmony2027,
   title     = {Bootstrapping Executable Tasks for Emerging Software Ecosystems: Cross-Ecosystem Construction of SWE-OpenHarmony},
-  author    = {Zhihao Lin and Mingyi Zhou and Yue Li and Kui Liu and Gang Fan and Li Li and Han Hu},
+  author    = {Zhihao Lin and Han Hu and Mingyi Zhou and Yue Li and Kui Liu and Gang Fan and Li Li},
   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence (AAAI)},
   year      = {2027}
 }
