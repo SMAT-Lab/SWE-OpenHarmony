@@ -1,0 +1,95 @@
+diff --git a/entry/src/main/ets/pages/ArticleReader.ets b/entry/src/main/ets/pages/ArticleReader.ets
+index ae3ae5c7ea74f5c07c7f2dce539488ee153a8f1a..d9e17b06a4c61738faedc4c15cc19a6aa3141d2b 100644
+--- a/entry/src/main/ets/pages/ArticleReader.ets
++++ b/entry/src/main/ets/pages/ArticleReader.ets
+@@ -46,13 +46,16 @@ struct ArticleReader {
+       if (article !== null) {
+         this.article = article
+         this.isBookmarked = article.bookmarked
+-        this.isRead = false
++        // Opening an article is a persisted read-state transition.
++        if (article.unread) {
++          await articleRepo.markRead(article.id)
++          this.bumpFeedDataVersion()
++        }
++        this.isRead = true
+         this.feedTitle = article.feedTitle
+         this.fullTextMode = article.fullTextDownloaded
+         this.htmlContent = this.buildArticleHtml(article)
+ 
+-        // await articleRepo.markRead(article.id)
+-        // this.isRead = true
+       }
+     } catch (err) {
+       hilog.error(DOMAIN, TAG, 'Load article failed: %{public}s', JSON.stringify(err))
+@@ -217,8 +220,16 @@ struct ArticleReader {
+         this.overflowVisible = false
+       })
+ 
+-      // These entries are presentation-only in the inert public UI shell.
+       this.OverflowMenuItem(this.isRead ? 'Mark as unread' : 'Mark as read', async () => {
++        const articleRepo = ArticleRepository.getInstance()
++        if (this.isRead) {
++          await articleRepo.markUnread(this.articleId)
++          this.isRead = false
++        } else {
++          await articleRepo.markRead(this.articleId)
++          this.isRead = true
++        }
++        this.bumpFeedDataVersion()
+         this.overflowVisible = false
+       })
+ 
+@@ -307,4 +318,9 @@ ${fullHtml}
+       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+     return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
+   }
++
++  private bumpFeedDataVersion(): void {
++    AppStorage.setOrCreate('feedDataVersion',
++      (AppStorage.get<number>('feedDataVersion') ?? 0) + 1)
++  }
+ }
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce567ff49470af97fe15cc8e8c118acc67a02..5ee3ca25585ceac6b25750fd237633a733a22a8b 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -154,11 +154,11 @@ export class ArticleRepository {
+   }
+ 
+   async markRead(articleId: number): Promise<void> {
+-  // Public shell stub: read state mutation is intentionally absent.
++    await this.setUnread(articleId, false)
+   }
+ 
+   async markUnread(articleId: number): Promise<void> {
+-  // Public shell stub: read state mutation is intentionally absent.
++    await this.setUnread(articleId, true)
+   }
+ 
+   async toggleBookmark(articleId: number): Promise<boolean> {
+@@ -171,8 +171,22 @@ export class ArticleRepository {
+   }
+ 
+   async toggleReadStatus(articleId: number): Promise<boolean> {
+-  // Public shell stub: read state mutation is intentionally absent.
+-    return false
++    const article = await this.getArticleById(articleId)
++    if (article === null) {
++      return false
++    }
++    const unread = !article.unread
++    await this.setUnread(articleId, unread)
++    return unread
++  }
++
++  private async setUnread(articleId: number, unread: boolean): Promise<void> {
++    const values: relationalStore.ValuesBucket = {
++      unread: unread ? 1 : 0,
++    }
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('id', articleId)
++    await this.getStore().update(values, predicates)
+   }
+ 
+   async markAboveAsRead(articleId: number, feedId: number): Promise<number> {

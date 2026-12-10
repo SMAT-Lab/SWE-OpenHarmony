@@ -1,0 +1,53 @@
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 5a83d4520d94c7e0434b49ec6d15719caf98206e..437f1172f562037e844634a1225225b24530111f 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -327,6 +327,7 @@ struct FeedList {
+         .key('search_input')
+         .onChange((value: string) => {
+           this.searchText = value
++          this.loadArticles()
+         })
+ 
+       // Keep filtering available while a query is active so both controls
+@@ -696,6 +697,13 @@ struct FeedList {
+     .height(48)
+     .padding({ left: 16, right: 16 })
+     .onClick(() => {
++      if (label === 'Saved') {
++        this.currentFilter = 'Unread'
++        this.filterSaved = true
++        this.filterRecentlyRead = false
++        this.filterRead = false
++        this.loadArticles()
++      }
+       this.filterVisible = false
+     })
+   }
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce567ff49470af97fe15cc8e8c118acc67a02..8e3759ad2f1f90a1f00e4f978e2bb6bda36d92c5 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -79,9 +79,20 @@ export class ArticleRepository {
+     return DatabaseHelper.getInstance().getStore()
+   }
+ 
+-  // Public shell fallback: no query matching is implemented here.
+   async searchArticles(query: string): Promise<ArticleRow[]> {
+-    return []
++    const normalizedQuery = query.trim()
++    if (normalizedQuery.length === 0) {
++      return []
++    }
++    const store = this.getStore()
++    const pattern = `%${normalizedQuery}%`
++    const sql = `SELECT fi.*, f.title as feedTitle FROM feed_items fi
++      JOIN feeds f ON fi.feed_id = f.id
++      WHERE fi.blocked = 0
++        AND (fi.title LIKE ? OR fi.plainTitle LIKE ? OR fi.plainSnippet LIKE ?)
++      ORDER BY fi.primarySortTime DESC`
++    const resultSet = await store.querySql(sql, [pattern, pattern, pattern])
++    return this.collectArticles(resultSet)
+   }
+ 
+   async getArticlesByFeed(feedId: number, filterUnread: boolean = true,

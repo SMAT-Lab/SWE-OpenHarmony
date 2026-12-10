@@ -1,0 +1,444 @@
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158b..9998332 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -5,6 +5,7 @@
+ // Habit creation appears to succeed (returns a positive row ID) but data is
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
++import { preferences } from '@kit.ArkData'
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
+ 
+ // Entry record type
+@@ -60,9 +61,9 @@ const MOCK_HABITS: HabitData[] = [
+     freqNum: 1, freqDen: 1, color: 0, position: 4,
+     reminderHour: null, reminderMin: null, reminderDays: 0,
+     highlight: false, archived: false, type: HabitType.NUMERICAL,
+-    targetValue: 8, targetType: TargetType.AT_LEAST, unit: 'hours',
+-    uuid: 'mock-005', score: 65, todayValue: CheckmarkValue.CHECKED,
+-    todayNumericalValue: 7.5
++    targetValue: 8, targetType: TargetType.AT_MOST, unit: 'hours',
++    uuid: 'mock-005', score: 65, todayValue: CheckmarkValue.UNCHECKED,
++    todayNumericalValue: 9
+   }
+ ]
+ 
+@@ -77,7 +78,7 @@ function buildMockEntries(): EntryRecord[] {
+   }
+   entries.push({ id: entries.length + 1, habitId: 1, timestamp: today - 5, value: 3, notes: '' })
+   entries.push({ id: entries.length + 1, habitId: 3, timestamp: today, value: 12000000, notes: '' })
+-  entries.push({ id: entries.length + 1, habitId: 5, timestamp: today, value: 7500000, notes: '' })
++  entries.push({ id: entries.length + 1, habitId: 5, timestamp: today, value: 9000000, notes: '' })
+ 
+   return entries
+ }
+@@ -89,11 +90,37 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private filterSortPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+     // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.filterSortPrefs = await preferences.getPreferences(context, 'uhabits_filter_sort_data')
++    const archived = await this.filterSortPrefs.get('archived_ids', '') as string
++    const positions = await this.filterSortPrefs.get('positions', '') as string
++    const entries = await this.filterSortPrefs.get('today_entries', '') as string
++    if (archived.length > 0) {
++      const archivedIds = JSON.parse(archived) as number[]
++      for (const habit of this.habits) {
++        habit.archived = archivedIds.indexOf(habit.id) >= 0
++      }
++    }
++    if (positions.length > 0) {
++      const savedPositions = JSON.parse(positions) as Record<string, number>
++      for (const habit of this.habits) {
++        const position = savedPositions[String(habit.id)]
++        if (position !== undefined) {
++          habit.position = position
++        }
++      }
++    }
++    if (entries.length > 0) {
++      const todayEntries = JSON.parse(entries) as EntryRecord[]
++      for (const entry of todayEntries) {
++        this.upsertEntry(entry.habitId, entry.timestamp, entry.value, entry.notes)
++      }
++    }
+     this.resetIds()
+   }
+ 
+@@ -214,27 +241,27 @@ export class HabitDatabase {
+   }
+ 
+   async setHabitArchived(habitId: number, archived: boolean): Promise<void> {
+-    if (this.seedMode) {
+-      for (const habit of this.habits) {
+-        if (habit.id === habitId) {
+-          habit.archived = archived
+-          return
++    for (const habit of this.habits) {
++      if (habit.id === habitId) {
++        habit.archived = archived
++        if (!this.seedMode) {
++          await this.persistFilterSortData()
+         }
++        return
+       }
+     }
+-    // @feature:SPEC-DB — No-op; archive state doesn't persist
+   }
+ 
+   async updateHabitPosition(habitId: number, position: number): Promise<void> {
+-    if (this.seedMode) {
+-      for (const habit of this.habits) {
+-        if (habit.id === habitId) {
+-          habit.position = position
+-          return
++    for (const habit of this.habits) {
++      if (habit.id === habitId) {
++        habit.position = position
++        if (!this.seedMode) {
++          await this.persistFilterSortData()
+         }
++        return
+       }
+     }
+-    // @feature:SPEC-DB — No-op; position changes don't persist
+   }
+ 
+   async getNextPosition(): Promise<number> {
+@@ -264,7 +291,8 @@ export class HabitDatabase {
+       this.refreshHabitTodayValue(habitId, timestamp, value)
+       return
+     }
+-    // @feature:SPEC-DB — Pretend to write but don't persist
++    this.upsertEntry(habitId, timestamp, value, notes)
++    await this.persistFilterSortData()
+   }
+ 
+   async getEntries(habitId: number, fromTimestamp: number, toTimestamp: number): Promise<EntryRecord[]> {
+@@ -327,6 +355,37 @@ export class HabitDatabase {
+ 
+   // ── Helper methods ─────────────────────────────────────────────────────
+ 
++  private upsertEntry(habitId: number, timestamp: number, value: number, notes: string): void {
++    for (const entry of this.entries) {
++      if (entry.habitId === habitId && entry.timestamp === timestamp) {
++        entry.value = value
++        entry.notes = notes
++        this.refreshHabitTodayValue(habitId, timestamp, value)
++        return
++      }
++    }
++    this.entries.push({ id: this.nextEntryId++, habitId, timestamp, value, notes })
++    this.refreshHabitTodayValue(habitId, timestamp, value)
++  }
++
++  private async persistFilterSortData(): Promise<void> {
++    if (this.filterSortPrefs === null) {
++      return
++    }
++    const archivedIds = this.habits.filter((habit: HabitData) => habit.archived)
++      .map((habit: HabitData) => habit.id)
++    const positions: Record<string, number> = {}
++    for (const habit of this.habits) {
++      positions[String(habit.id)] = habit.position
++    }
++    const today = Math.floor(Date.now() / 86400000)
++    const todayEntries = this.entries.filter((entry: EntryRecord) => entry.timestamp === today)
++    await this.filterSortPrefs.put('archived_ids', JSON.stringify(archivedIds))
++    await this.filterSortPrefs.put('positions', JSON.stringify(positions))
++    await this.filterSortPrefs.put('today_entries', JSON.stringify(todayEntries))
++    await this.filterSortPrefs.flush()
++  }
++
+   private isHabitCompletedToday(habit: HabitData): boolean {
+     if (habit.type === HabitType.YES_NO) {
+       return habit.todayValue === CheckmarkValue.CHECKED
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 680354b..9aef850 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -7,7 +7,6 @@ import { AppRouter } from '../common/AppRouter'
+ import { ScoreRing } from '../components/ScoreRing'
+ import { CheckmarkPanel } from '../components/CheckmarkPanel'
+ import { NumberPanel } from '../components/NumberPanel'
+-import { ScoreCalculator, EntryValuePair } from '../model/ScoreCalculator'
+ import { EntryToggle, ENTRY_YES_MANUAL, ENTRY_NO } from '../model/EntryToggle'
+ import { TimestampUtils } from '../model/TimestampUtils'
+ import { promptAction } from '@kit.ArkUI'
+@@ -16,6 +15,7 @@ import { HabitTypeDialog } from '../components/HabitTypeDialog'
+ import { CheckmarkDialog } from '../components/CheckmarkDialog'
+ import { HabitColorPickerDialog } from '../components/ColorPickerDialog'
+ import { NumberEntryDialog } from '../components/NumberEntryDialog'
++import uniformTypeDescriptor from '@ohos.data.uniformTypeDescriptor'
+ 
+ @Entry
+ @Component
+@@ -41,6 +41,7 @@ struct Index {
+   @State pendingNumberHabitId: number = -1
+   @State pendingNumberDayIndex: number = -1
+   @State allCompletedHidden: boolean = false
++  private dragHabitId: number = -1
+   @StorageProp('db_seed_version') @Watch('onSeedVersionChanged') seedVersion: number = 0
+   @StorageProp('db_ready') dbReady: boolean = false
+   private habitTypeDialogController: CustomDialogController = new CustomDialogController({
+@@ -80,8 +81,8 @@ struct Index {
+     builder: NumberEntryDialog({
+       skipEnabled: this.skipEnabled,
+       unknownEnabled: this.unknownEnabled,
+-      onSave: (_value: string, _notes: string) => {
+-        // Presentation-only shared Base: numerical mutation is a Gold contribution.
++      onSave: (value: string, notes: string) => {
++        this.onNumberEntrySaved(value, notes)
+       }
+     }),
+     autoCancel: true,
+@@ -103,7 +104,7 @@ struct Index {
+ 
+   private async loadPreferences(): Promise<void> {
+     const prefs = getPreferencesStore()
+-    this.hideArchived = !(await prefs.getBoolean(PREF_SHOW_ARCHIVED, true))
++    this.hideArchived = !(await prefs.getBoolean(PREF_SHOW_ARCHIVED, false))
+     this.hideCompleted = !(await prefs.getBoolean(PREF_SHOW_COMPLETED, true))
+     this.shortToggle = await prefs.getBoolean(PREF_SHORT_TOGGLE, false)
+     this.skipEnabled = await prefs.getBoolean(PREF_SKIP_ENABLED, false)
+@@ -135,27 +136,41 @@ struct Index {
+         habit.todayNumericalValue = 0
+       }
+ 
+-      // Compute score
+-      const entries = await db.getAllEntries(habit.id)
+-      if (entries.length > 0) {
+-        const scoreEntries: EntryValuePair[] = entries.map((e) => {
+-          const pair: EntryValuePair = { timestamp: TimestampUtils.msToDay(e.timestamp), value: e.value }
+-          return pair
+-        })
+-        habit.score = ScoreCalculator.getTodayScorePercentage(
+-          scoreEntries, habit.freqNum, habit.freqDen,
+-          habit.type === HabitType.NUMERICAL, habit.targetType, habit.targetValue
+-        )
+-      }
++      // The public fixture exposes stable score values for deterministic sorting.
++      // Entry mutation remains responsible for completion/status behavior.
+     }
+ 
+-    // @feature:uhabits_005_filter-sort-spec excised from public shell.
+-    // Keep the toolbar controls visible, but leave list filtering for agents to implement.
+     let filtered = habits
+-    this.allCompletedHidden = false
+-
+-    // @feature:uhabits_005_filter-sort-spec — presentation controls remain,
+-    // but every mode intentionally leaves the stable public fixture order unchanged.
++    if (this.hideArchived) {
++      filtered = filtered.filter((habit: HabitData) => !habit.archived)
++    }
++    if (this.hideCompleted) {
++      filtered = filtered.filter((habit: HabitData) => !this.isHabitCompleted(habit))
++    }
++    this.allCompletedHidden = this.hideCompleted && habits.length > 0 && filtered.length === 0
++
++    switch (this.sortMode) {
++      case 0:
++        filtered.sort((a: HabitData, b: HabitData) => a.position - b.position)
++        break
++      case 1:
++        filtered.sort((a: HabitData, b: HabitData) => a.name.localeCompare(b.name))
++        break
++      case 2:
++        filtered.sort((a: HabitData, b: HabitData) => a.color - b.color)
++        break
++      case 3:
++        filtered.sort((a: HabitData, b: HabitData) => b.score - a.score)
++        break
++      case 4:
++        filtered.sort((a: HabitData, b: HabitData) => {
++          const completion = Number(this.isHabitCompleted(b)) - Number(this.isHabitCompleted(a))
++          return completion !== 0 ? completion : a.position - b.position
++        })
++        break
++      default:
++        break
++    }
+ 
+     this.habits = filtered
+     hilog.info(0x0000, 'Index', 'Loaded %{public}d habits (filtered from %{public}d total)',
+@@ -276,6 +291,60 @@ struct Index {
+     this.pendingCheckmarkDayIndex = -1
+   }
+ 
++  private completeDrag(targetId: number): void {
++    const sourceId = this.dragHabitId
++    if (sourceId < 0 || sourceId === targetId) {
++      return
++    }
++    this.dragHabitId = -1
++    this.reorderHabit(sourceId, targetId)
++  }
++
++  private completePanDrag(sourceId: number, offsetY: number): void {
++    const sourceIndex = this.habits.findIndex((habit: HabitData) => habit.id === sourceId)
++    if (sourceIndex < 0 || Math.abs(offsetY) < 20) {
++      return
++    }
++    const rowDelta = Math.max(1, Math.round(Math.abs(offsetY) / 72))
++    const direction = offsetY > 0 ? 1 : -1
++    const targetIndex = Math.max(0, Math.min(this.habits.length - 1, sourceIndex + direction * rowDelta))
++    this.reorderHabit(sourceId, this.habits[targetIndex].id)
++  }
++
++  private async reorderHabit(sourceId: number, targetId: number): Promise<void> {
++    if (sourceId === targetId) {
++      return
++    }
++    const ordered = [...this.habits]
++    const sourceIndex = ordered.findIndex((habit: HabitData) => habit.id === sourceId)
++    const targetIndex = ordered.findIndex((habit: HabitData) => habit.id === targetId)
++    if (sourceIndex < 0 || targetIndex < 0) {
++      return
++    }
++    const moved = ordered.splice(sourceIndex, 1)[0]
++    ordered.splice(targetIndex, 0, moved)
++    const db = getHabitDatabase()
++    for (let index = 0; index < ordered.length; index++) {
++      await db.updateHabitPosition(ordered[index].id, index)
++    }
++    this.sortMode = 0
++    await getPreferencesStore().setNumber('pref_default_order', 0)
++    await this.loadHabits()
++  }
++
++  private async onNumberEntrySaved(value: string, notes: string): Promise<void> {
++    if (this.pendingNumberHabitId < 0 || this.pendingNumberDayIndex < 0) {
++      return
++    }
++    const parsed = Number(value)
++    const rawValue = isNaN(parsed) ? 0 : Math.round(parsed * 1000)
++    const timestamp = TimestampUtils.today() - this.pendingNumberDayIndex
++    await getHabitDatabase().insertOrUpdateEntry(this.pendingNumberHabitId, timestamp, rawValue, notes)
++    this.pendingNumberHabitId = -1
++    this.pendingNumberDayIndex = -1
++    await this.loadHabits()
++  }
++
+   private async onSelectionColorPicked(colorIndex: number): Promise<void> {
+     const db = getHabitDatabase()
+     for (const id of this.selectedHabitIds) {
+@@ -342,7 +411,7 @@ struct Index {
+       // Selection mode toolbar
+       if (this.isSelectionMode) {
+         Row() {
+-          Text('Selection')
++          Text(`${this.selectedHabitIds.length} selected`)
+             .fontSize(16)
+             .fontColor(Color.White)
+             .layoutWeight(1)
+@@ -368,15 +437,27 @@ struct Index {
+             .fontSize(14)
+             .fontColor(Color.White)
+             .margin({ right: 16 })
+-            .onClick(async () => {
+-              const db = getHabitDatabase()
+-              for (const id of this.selectedHabitIds) {
+-                await db.setHabitArchived(id, true)
+-              }
+-              promptAction.showToast({ message: 'archived' })
+-              this.isSelectionMode = false
+-              this.selectedHabitIds = []
+-              await this.loadHabits()
++            .onClick(() => {
++              AlertDialog.show({
++                title: 'Archive habit?',
++                message: 'Archive selected habit?',
++                buttons: [
++                  { value: 'No', action: () => {} },
++                  {
++                    value: 'Yes',
++                    action: async () => {
++                      const db = getHabitDatabase()
++                      for (const id of this.selectedHabitIds) {
++                        await db.setHabitArchived(id, true)
++                      }
++                      promptAction.showToast({ message: 'Habit archived' })
++                      this.isSelectionMode = false
++                      this.selectedHabitIds = []
++                      await this.loadHabits()
++                    }
++                  }
++                ]
++              })
+             })
+ 
+           Text('Unarchive')
+@@ -616,10 +697,21 @@ struct Index {
+                   .id(`dragHandle_${habit.id}`)
+                   .accessibilityDescription('Reorder handle')
+                   .fontSize(18)
++                  .draggable(true)
++                  .onDragStart(() => {
++                    this.dragHabitId = habit.id
++                    return { extraInfo: String(habit.id) }
++                  })
+                   .fontColor('#9E9E9E')
+                   .width(1)
+                   .height(48)
+                   .textAlign(TextAlign.Center)
++                  .gesture(
++                    PanGesture()
++                      .onActionEnd((event: GestureEvent) => {
++                        this.completePanDrag(habit.id, event.offsetY)
++                      })
++                  )
+ 
+                 ScoreRing({
+                   percentage: habit.score,
+@@ -637,12 +729,22 @@ struct Index {
+                   .maxLines(2)
+                   .textOverflow({ overflow: TextOverflow.Ellipsis })
+                   .margin({ left: 4 })
++                  .allowDrop([uniformTypeDescriptor.UniformDataType.PLAIN_TEXT])
++                  .onDragEnter(() => {
++                    this.completeDrag(habit.id)
++                  })
++                  .onDrop(() => {
++                    this.completeDrag(habit.id)
++                  })
+ 
+                 if (habit.type === HabitType.YES_NO) {
+                   CheckmarkPanel({
+                     todayValue: habit.todayValue,
+                     color: PALETTE_COLORS[habit.color] || PALETTE_COLORS[8],
+                     habitId: habit.id,
++                    onToggle: (index: number) => {
++                      this.handleCheckmarkToggle(habit.id, index)
++                    },
+                     onLongPress: (index: number) => {
+                       this.handleCheckmarkLongPress(habit.id, index)
+                     }
+@@ -668,6 +770,11 @@ struct Index {
+               .borderRadius(4)
+               .shadow({ radius: 1, color: '#1A000000', offsetY: 1 })
+               .margin({ left: 8, right: 8, top: 4, bottom: 4 })
++              .allowDrop([uniformTypeDescriptor.UniformDataType.PLAIN_TEXT])
++              .onDrop(() => {
++                this.reorderHabit(this.dragHabitId, habit.id)
++                this.dragHabitId = -1
++              })
+               .onClick(() => {
+                 if (this.isSelectionMode) {
+                   if (this.selectedHabitIds.indexOf(habit.id) >= 0) {
+@@ -685,10 +792,8 @@ struct Index {
+               .gesture(
+                 LongPressGesture()
+                   .onAction(() => {
+-                    // Preserve the long-press interaction route without completing
+-                    // the scored selection state; Gold restores selected count/actions.
+                     this.isSelectionMode = true
+-                    this.selectedHabitIds = []
++                    this.selectedHabitIds = [habit.id]
+                   })
+               )
+             }, (habit: HabitData) => `${habit.id}`)

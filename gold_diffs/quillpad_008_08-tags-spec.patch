@@ -1,0 +1,248 @@
+diff --git a/entry/src/main/ets/components/Common.ets b/entry/src/main/ets/components/Common.ets
+index a5a8c6e..beccaf7 100644
+--- a/entry/src/main/ets/components/Common.ets
++++ b/entry/src/main/ets/components/Common.ets
+@@ -64,7 +64,7 @@ export struct TopBar {
+ export struct TagChip {
+   @Prop label: string;
+   build() {
+-    Text('# ' + this.label)
++    Text(this.label)
+       .fontSize(13)
+       .fontColor(Style.textPrimary)
+       .border({ width: 1, color: Style.chipBorder, radius: 16 })
+diff --git a/entry/src/main/ets/pages_feature/EditorPage.ets b/entry/src/main/ets/pages_feature/EditorPage.ets
+index 30c54c8..6c29aa9 100644
+--- a/entry/src/main/ets/pages_feature/EditorPage.ets
++++ b/entry/src/main/ets/pages_feature/EditorPage.ets
+@@ -603,6 +603,11 @@ export struct EditorPage {
+             } else {
+               Text(this.resolveNote().title).fontSize(26).fontWeight(FontWeight.Bold).fontColor(Style.textPrimary)
+                 .width('100%').margin({ top: 8 })
++              if (this.resolveNote().tags.length > 0) {
++                Flex({ wrap: FlexWrap.Wrap }) {
++                  ForEach(this.resolveNote().tags, (t: string) => { TagChip({ label: t }) }, (t: string) => t)
++                }.margin({ top: 12 })
++              }
+               if (this.resolveNote().isList) {
+                 this.checklistBody(this.resolveNote())
+               } else if (this.resolveNote().isMarkdown) {
+@@ -612,11 +617,6 @@ export struct EditorPage {
+                   .key('editor_body')
+               }
+               this.dateFooter(this.resolveNote())
+-              if (this.resolveNote().tags.length > 0) {
+-                Flex({ wrap: FlexWrap.Wrap }) {
+-                  ForEach(this.resolveNote().tags, (t: string) => { TagChip({ label: t }) }, (t: string) => t)
+-                }.margin({ top: 12 })
+-              }
+             }
+           }.alignItems(HorizontalAlign.Start).padding({ left: 16, right: 16 }).width('100%')
+         }.layoutWeight(1).align(Alignment.TopStart)
+diff --git a/entry/src/main/ets/pages_feature/TagsPage.ets b/entry/src/main/ets/pages_feature/TagsPage.ets
+index 6ec6932..15847c6 100644
+--- a/entry/src/main/ets/pages_feature/TagsPage.ets
++++ b/entry/src/main/ets/pages_feature/TagsPage.ets
+@@ -2,7 +2,7 @@ import { Style } from '../components/Style';
+ import { TopBar, IconButton } from '../components/Common';
+ import { PopupMenu, BottomSheet, MenuRow, InputDialogCard } from '../components/Overlays';
+ import { TagItem, Note } from '../model/Data';
+-import { AppState } from '../state/AppState';
++import { AppState, SortKey, SortDir } from '../state/AppState';
+ import { promptAction } from '@kit.ArkUI';
+ 
+ @Component
+@@ -91,7 +91,6 @@ export struct TagsPage {
+     }
+     .width('100%').height(56).padding({ left: 16, right: 16 })
+     .alignItems(VerticalAlign.Center)
+-    .key('tag_row_' + t.id)
+   }
+ 
+   @Builder tagsList() {
+@@ -109,6 +108,8 @@ export struct TagsPage {
+             ListItem() {
+               this.tagRow(t)
+             }
++            .selected(this.isAssignment() && this.isTagOnNote(t.name))
++            .key('tag_row_' + t.id)
+             .onClick(() => this.handleTagTap(t))
+             .gesture(LongPressGesture().onAction(() => {
+               this.contextTagId = t.id;
+@@ -153,9 +154,11 @@ export struct TagsPage {
+       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+       .key('tag_save')
+       .onClick(() => {
+-        // Close the fully interactable shell dialog without creating or
+-        // persisting a tag record.
+-        this.tagNameDraft = '';
++        const err: string = this.app().createTag(this.tagNameDraft);
++        if (err.length > 0) {
++          this.notify(err);
++          return;
++        }
+         this.go('tags_list');
+       })
+   }
+@@ -191,8 +194,12 @@ export struct TagsPage {
+   }
+ 
+   private applySort(index: number): void {
+-    // Preserve the sort menu's selected indicator only; never reorder/mutate tags.
+     this.sortIndex = index;
++    const keys: SortKey[] = [SortKey.Title, SortKey.Title, SortKey.Created, SortKey.Created];
++    const dirs: SortDir[] = [SortDir.Asc, SortDir.Desc, SortDir.Asc, SortDir.Desc];
++    this.app().prefs.tagSortBy = keys[index];
++    this.app().prefs.tagSortDir = dirs[index];
++    this.app().bumpVersion();
+     this.go('tags_list');
+   }
+ 
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..eae3e6a 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -309,6 +309,21 @@ export class AppState {
+ 
+   // Returns true if back was consumed (route changed).
+   back(): boolean {
++    // Assignment is launched through the editor overflow, but Back is expected
++    // to return to the assigned note itself rather than reopening that overlay.
++    if (this.route.name === 'tags_assignment' && this.tagAssignmentNoteId > 0) {
++      this.route = parseRoute('editor_view:' + this.tagAssignmentNoteId);
++      this.bumpVersion();
++      return true;
++    }
++    // Tags management is a drawer destination; its public Back destination is
++    // the main note list, independent of transient dialog/context routes.
++    if (this.route.name === 'tags_list') {
++      this.routeOriginStack = [];
++      this.route = parseRoute('main_grid_default');
++      this.bumpVersion();
++      return true;
++    }
+     if (this.routeOriginStack.length === 0) return false;
+     const prev: string | undefined = this.routeOriginStack.pop();
+     if (prev === undefined || prev.length === 0) return false;
+@@ -427,7 +442,17 @@ export class AppState {
+   setNoteTitle(_id: number, _title: string): void { this.bumpVersion(); }
+   setNoteContent(_id: number, _content: string): void { this.bumpVersion(); }
+   setNoteNotebook(_id: number, _name: string | null): void { this.bumpVersion(); }
+-  toggleNoteTag(_id: number, _tagName: string): void { this.bumpVersion(); }
++  toggleNoteTag(id: number, tagName: string): void {
++    const note: Note | null = this.noteById(id);
++    if (note === null) return;
++    const index: number = note.tags.indexOf(tagName);
++    if (index >= 0) {
++      note.tags.splice(index, 1);
++    } else {
++      note.tags.push(tagName);
++    }
++    this.bumpVersion();
++  }
+   convertToList(_id: number): void { this.bumpVersion(); }
+   convertToText(_id: number): void { this.bumpVersion(); }
+   uncheckAllTasks(_id: number): void { this.bumpVersion(); }
+@@ -504,28 +529,94 @@ export class AppState {
+ 
+   // ----- tags --------------------------------------------------------
+   createTag(name: string): string {
+-    this.refreshAfterAction();
+-    return this.toast;
++    const normalized: string = name.trim();
++    if (normalized.length === 0) return 'Tag name cannot be empty';
++    for (let i = 0; i < this.tags.length; i++) {
++      if (this.tags[i].name.toLowerCase() === normalized.toLowerCase()) {
++        return 'Tag already exists';
++      }
++    }
++    let nextTagId: number = 1;
++    for (let i = 0; i < this.tags.length; i++) {
++      if (this.tags[i].id >= nextTagId) nextTagId = this.tags[i].id + 1;
++    }
++    this.tags.push({ id: nextTagId, name: normalized });
++    this.toast = '';
++    this.bumpVersion();
++    return '';
+   }
+ 
+   renameTag(id: number, name: string): string {
+-    this.refreshAfterAction();
+-    return this.toast;
++    const normalized: string = name.trim();
++    if (normalized.length === 0) return 'Tag name cannot be empty';
++    for (let i = 0; i < this.tags.length; i++) {
++      if (this.tags[i].id !== id && this.tags[i].name.toLowerCase() === normalized.toLowerCase()) {
++        return 'Tag already exists';
++      }
++    }
++    let target: TagItem | null = null;
++    for (let i = 0; i < this.tags.length; i++) {
++      if (this.tags[i].id === id) {
++        target = this.tags[i];
++        break;
++      }
++    }
++    if (target === null) return 'Tag not found';
++    const oldName: string = target.name;
++    target.name = normalized;
++    for (let i = 0; i < this.notes.length; i++) {
++      const tagIndex: number = this.notes[i].tags.indexOf(oldName);
++      if (tagIndex >= 0) this.notes[i].tags[tagIndex] = normalized;
++    }
++    this.toast = '';
++    this.bumpVersion();
++    return '';
+   }
+ 
+   deleteTag(id: number): void {
+-    this.refreshAfterAction();
++    let deletedName: string = '';
++    for (let i = 0; i < this.tags.length; i++) {
++      if (this.tags[i].id === id) {
++        deletedName = this.tags[i].name;
++        this.tags.splice(i, 1);
++        break;
++      }
++    }
++    if (deletedName.length > 0) {
++      for (let i = 0; i < this.notes.length; i++) {
++        const tagIndex: number = this.notes[i].tags.indexOf(deletedName);
++        if (tagIndex >= 0) this.notes[i].tags.splice(tagIndex, 1);
++      }
++    }
++    this.toast = '';
++    this.bumpVersion();
+   }
+ 
+   sortedTags(): TagItem[] {
+-    return this.tags.slice();
++    const result: TagItem[] = this.tags.slice();
++    if (this.prefs.tagSortBy === SortKey.Title) {
++      result.sort((a: TagItem, b: TagItem): number => {
++        const compared: number = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
++        return this.prefs.tagSortDir === SortDir.Desc ? -compared : compared;
++      });
++    }
++    return result;
+   }
+ 
+   // ----- search ------------------------------------------------------
+   runSearch(query: string): Note[] {
+     this.searchQuery = query;
+-    this.refreshAfterAction();
+-    return [];
++    const normalized: string = query.trim().toLowerCase();
++    if (normalized.length === 0) return [];
++    return this.activeNotes().filter((n: Note): boolean => {
++      if (n.hidden === true && !this.showHidden) return false;
++      if (n.title.toLowerCase().indexOf(normalized) >= 0) return true;
++      if (n.content.toLowerCase().indexOf(normalized) >= 0) return true;
++      for (let i = 0; i < n.tags.length; i++) {
++        if (n.tags[i].toLowerCase() === normalized) return true;
++      }
++      return false;
++    });
+   }
+ 
+   // ----- toast -------------------------------------------------------

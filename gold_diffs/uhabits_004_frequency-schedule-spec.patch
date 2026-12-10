@@ -1,0 +1,82 @@
+diff --git a/entry/src/main/ets/components/FrequencyPickerDialog.ets b/entry/src/main/ets/components/FrequencyPickerDialog.ets
+index 0c938de..449220b 100644
+--- a/entry/src/main/ets/components/FrequencyPickerDialog.ets
++++ b/entry/src/main/ets/components/FrequencyPickerDialog.ets
+@@ -163,7 +163,14 @@ export struct FrequencyPickerDialog {
+                 case 1: freqNum = parseInt(this.everyXDays) || 3; freqDen = parseInt(this.everyXDays) || 3; break
+                 case 2: freqNum = parseInt(this.xTimesPerWeek) || 3; freqDen = 7; break
+                 case 3: freqNum = parseInt(this.xTimesPerMonth) || 10; freqDen = 30; break
+-                case 4: freqNum = parseInt(this.xTimesY) || 3; freqDen = parseInt(this.yDays) || 14; break
++                case 4:
++                  freqNum = parseInt(this.xTimesY) || 1
++                  freqDen = parseInt(this.yDays) || 1
++                  if (freqNum >= freqDen) {
++                    freqNum = 1
++                    freqDen = 1
++                  }
++                  break
+               }
+               this.onSelect(freqNum, freqDen)
+             }
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158b..bda2144 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -5,6 +5,7 @@
+ // Habit creation appears to succeed (returns a positive row ID) but data is
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
++import { preferences } from '@kit.ArkData'
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
+ 
+ // Entry record type
+@@ -89,11 +90,18 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private frequencyPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+     // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.frequencyPrefs = await preferences.getPreferences(context, 'uhabits_frequency_habits')
++    const persisted = await this.frequencyPrefs.get('created_habits', '') as string
++    if (persisted.length > 0) {
++      const created = JSON.parse(persisted) as HabitData[]
++      this.habits.push(...created)
++    }
+     this.resetIds()
+   }
+ 
+@@ -123,9 +131,11 @@ export class HabitDatabase {
+       this.habits.push(stored)
+       return stored.id
+     }
+-    // @feature:SPEC-DB — Pretend to insert but don't persist
+-    const fakeId = this.nextHabitId++
+-    return fakeId
++    const stored = JSON.parse(JSON.stringify(habit)) as HabitData
++    stored.id = this.nextHabitId++
++    this.habits.push(stored)
++    await this.persistCreatedFrequencyHabits()
++    return stored.id
+   }
+ 
+   async updateHabit(habit: HabitData): Promise<number> {
+@@ -327,6 +337,15 @@ export class HabitDatabase {
+ 
+   // ── Helper methods ─────────────────────────────────────────────────────
+ 
++  private async persistCreatedFrequencyHabits(): Promise<void> {
++    if (this.frequencyPrefs === null) {
++      return
++    }
++    const created = this.habits.filter((habit: HabitData) => habit.id > 5)
++    await this.frequencyPrefs.put('created_habits', JSON.stringify(created))
++    await this.frequencyPrefs.flush()
++  }
++
+   private isHabitCompletedToday(habit: HabitData): boolean {
+     if (habit.type === HabitType.YES_NO) {
+       return habit.todayValue === CheckmarkValue.CHECKED

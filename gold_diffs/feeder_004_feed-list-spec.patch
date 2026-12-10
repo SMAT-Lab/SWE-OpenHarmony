@@ -1,0 +1,48 @@
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 5af7c02..e854d68 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -700,6 +700,8 @@ struct FeedList {
+         Column() {
+         this.OverflowItem('Mark all as read', async () => {
+           this.overflowVisible = false
++          await ArticleRepository.getInstance().markAllRead(this.currentFeedId)
++          await this.loadData()
+         })
+ 
+         this.OverflowItem('Sync current feed', async () => {
+@@ -793,6 +795,8 @@ struct FeedList {
+       .position({ x: '85%', y: '90%' })
+       .key('fab_mark_read')
+       .onClick(async () => {
++        await ArticleRepository.getInstance().markAllRead(this.currentFeedId)
++        await this.loadData()
+       })
+     }
+   }
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce56..5e3f808 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -149,8 +149,19 @@ export class ArticleRepository {
+   }
+ 
+   async markAllRead(feedId: number = 0): Promise<number> {
+-  // Public shell stub: read state mutation is intentionally absent.
+-    return 0
++    const store = this.getStore()
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('unread', 1)
++    if (feedId > 0) {
++      predicates.equalTo('feed_id', feedId)
++    }
++
++    const values: relationalStore.ValuesBucket = {
++      unread: 0,
++    }
++    const changed = await store.update(values, predicates)
++    hilog.info(DOMAIN, TAG, 'Marked %{public}d articles as read for feed %{public}d', changed, feedId)
++    return changed
+   }
+ 
+   async markRead(articleId: number): Promise<void> {

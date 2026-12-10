@@ -1,0 +1,25 @@
+diff --git a/entry/src/main/ets/pages/ShareIntoPage.ets b/entry/src/main/ets/pages/ShareIntoPage.ets
+index c21da2c..cf9da0d 100644
+--- a/entry/src/main/ets/pages/ShareIntoPage.ets
++++ b/entry/src/main/ets/pages/ShareIntoPage.ets
+@@ -21,8 +21,7 @@ struct ShareIntoPage {
+   @State private formatLink: boolean = false;
+ 
+   private formattedShare(): string {
+-    // Public UI-only shell: destination controls remain wired, but payload formatting is excised.
+-    return '';
++    return formatSharedText(this.sharedText, this.formatLink);
+   }
+ 
+   private finishShare(): void {
+@@ -46,8 +45,8 @@ struct ShareIntoPage {
+   }
+ 
+   private copyToClipboardProbe(): void {
+-    AppStorage.setOrCreate<string>(SK.CLIPBOARD_TEXT, this.sharedText);
+-    this.finishShare();
++    // Clipboard integration is unavailable: expose the required visible, non-destructive fallback.
++    this.sharedText = 'Clipboard unavailable';
+   }
+ 
+   private handleTarget(target: string): void {

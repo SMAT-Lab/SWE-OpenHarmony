@@ -1,0 +1,26 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Downloaded prebuilt Gold HAP binaries (hosted externally on Hugging Face / GitHub Releases)
+gold_haps/*.hap
+
+# Local evaluation outputs, workspaces, and logs
+a2h_eval_runs/
+eval_outputs/
+workspaces/
+results_local/
+*.log
+
+# Build & IDE artifacts
+.hvigor/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

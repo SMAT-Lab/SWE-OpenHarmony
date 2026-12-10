@@ -1,0 +1,546 @@
+{
+  "component": "A2H end-to-end construction pipeline",
+  "selection_policy": "Dispatcher, phase contracts, phase-agent mirrors, deterministic bridges, empty shell, and source-only test/resource tools; dependencies and binaries excluded.",
+  "files": [
+    {
+      "path": "skills/hmos-a2h-end-to-end/SKILL.md",
+      "sha256": "25f5b75ed903534665a4d621d5de18e3897e03179d835f6283c54a0dccaaed98",
+      "bytes": 4410
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/.gitignore",
+      "sha256": "06525ad3d70bbef50da766f10905548f147490e8b51f8e1da00019191cb2f70c",
+      "bytes": 133
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/AppScope/app.json5",
+      "sha256": "2aea4854b3b5c7db744c2c266aacb583eef4167dfc60d64183a8f1e0037009bd",
+      "bytes": 209
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/AppScope/resources/base/element/string.json",
+      "sha256": "88788996454b3db0fc0416ae01318c6c7671c1b7b40aaf2b5360132a75615342",
+      "bytes": 85
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/AppScope/resources/base/media/background.png",
+      "sha256": "497edeafc51af043c73e72ee8c4fbac4663357ef1ba275c0289f31a366b26239",
+      "bytes": 91942
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/AppScope/resources/base/media/foreground.png",
+      "sha256": "61a796d5a9fc5853e9cd0f1e3e730896a6bcb94a34a37765c4d1959bf64dfa43",
+      "bytes": 15325
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/AppScope/resources/base/media/layered_image.json",
+      "sha256": "76a2bd0f901b36da2c1b7d75e168ec0175e1cca76f1e281366a222484d094372",
+      "bytes": 111
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/build-profile.json5",
+      "sha256": "567af69b9939b2b2ed28dcc30056db189ac95c48d224fd73b243a6e6a5da4098",
+      "bytes": 759
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/code-linter.json5",
+      "sha256": "8d23e7c02a890ef1f31550cebcc6627680631de5178e012e72830236390861e0",
+      "bytes": 856
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/.gitignore",
+      "sha256": "c4868dbab8112ec2283b23448ad795702a967bb55229333ab317cbeb8c3ad690",
+      "bytes": 55
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/build-profile.json5",
+      "sha256": "e0c0cea96c07b8248381e0e98bb71128a072b4acdbe4280daf349fe9c9c2d60c",
+      "bytes": 510
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/hvigorfile.ts",
+      "sha256": "67cc02aa9ccf2f3a2c58e7fee4b6e3a00ffb6128c11f76b7fec5f00ad2d63581",
+      "bytes": 227
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/obfuscation-rules.txt",
+      "sha256": "1c127360e10209c7fe0a43e3edf9504c34ad33a75882904254d4acc2b33b6cc5",
+      "bytes": 1002
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/oh-package.json5",
+      "sha256": "26a46a29d929989275ebc6478db0a3b8bd9042dbb8265da0926213c2c4dee9af",
+      "bytes": 175
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/ets/entryability/EntryAbility.ets",
+      "sha256": "0292623260ad50b5c5fbe884254e257cc82f8b7a342f2b850190578243b1ce85",
+      "bytes": 1770
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/ets/entrybackupability/EntryBackupAbility.ets",
+      "sha256": "ae94f286234d41ad5fa9f70bfd11f61e2f609994d6f16687d1ce4ec442115e5d",
+      "bytes": 522
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/ets/pages/Index.ets",
+      "sha256": "a4a245f63c440ecbf347b0e0409ec38684c43fd1ec4104df5f9405292231d328",
+      "bytes": 565
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/module.json5",
+      "sha256": "b454ffe9a31aeedd0248fe04d334cb90e55b7fa9afc21ab2b3d22cd6585ef86e",
+      "bytes": 1266
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/element/color.json",
+      "sha256": "918673b5bb1f60df647a8aa1a5028de71d7fc92d10f67fb05474ca048bd4990a",
+      "bytes": 100
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/element/float.json",
+      "sha256": "95061c2506c7446e94af79ea7cd86ff06f385dbab9449567d8b3489dfb3ed241",
+      "bytes": 94
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/element/string.json",
+      "sha256": "d47cc334413186979f77e3200e91b6f3e939a8fa9bd8ff027d6e92dee8b3cccb",
+      "bytes": 249
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/media/background.png",
+      "sha256": "497edeafc51af043c73e72ee8c4fbac4663357ef1ba275c0289f31a366b26239",
+      "bytes": 91942
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/media/foreground.png",
+      "sha256": "57e549283f255505a649042f36a1d6793c307a69a94c9fa7e27a38af38ddbe8c",
+      "bytes": 8805
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/media/layered_image.json",
+      "sha256": "76a2bd0f901b36da2c1b7d75e168ec0175e1cca76f1e281366a222484d094372",
+      "bytes": 111
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/media/startIcon.png",
+      "sha256": "567c7c0c7a321ca180e010ad880f0f7519f6d351ac2b9665e2ee710e7cfe7778",
+      "bytes": 20093
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/profile/backup_config.json",
+      "sha256": "4e52465f40ba57737d3a900a019082a4c87b1b076cea52d32235a4ff0cdbd533",
+      "bytes": 36
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/base/profile/main_pages.json",
+      "sha256": "de411f492c977c9d4e4c155c26b0f980c1f5f69fbd15587e58bfbd43bf810434",
+      "bytes": 39
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/main/resources/dark/element/color.json",
+      "sha256": "eb6e03d16941e4f6de9625f334def06aec846e6b514cbdb3d470a212af8abc41",
+      "bytes": 100
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/mock/mock-config.json5",
+      "sha256": "60536a3ce2c7d65fe6c682a5dabc229acb5597dcda69138151ac482dd0f157ba",
+      "bytes": 5
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/ohosTest/ets/test/Ability.test.ets",
+      "sha256": "8600c6681413e2ee3283671c6a67c2bb1421726559163aca8596ff17d2a389d6",
+      "bytes": 1734
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/ohosTest/ets/test/List.test.ets",
+      "sha256": "c2300b6cb78c4e2469e72ce7d0d79f5207bc5004f14cdac0bbf859da248dad15",
+      "bytes": 99
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/ohosTest/module.json5",
+      "sha256": "05c9033dd2bcc596df40104da1e91fea362c90229f7a0edf0e5b84ed82e0a43a",
+      "bytes": 178
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/test/List.test.ets",
+      "sha256": "268e4980ef2fdfe0c7ff6a19402bc214ab90f25807998098d2513cc50e9dd86b",
+      "bytes": 105
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/entry/src/test/LocalUnit.test.ets",
+      "sha256": "ab72e1fa03e7c61ec51a52fe56fd366f66aa1a4415e18c7953daf5be14f488b7",
+      "bytes": 1624
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/hvigor/hvigor-config.json5",
+      "sha256": "d38f161cbab8a24d263798d82e027d5f22e6543181839abf4e42e14da99da0bd",
+      "bytes": 1460
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/hvigorfile.ts",
+      "sha256": "383227660c07fa9335caf3e65b8975c65fcbcc8b910ba84d0bc67b22afcd56cd",
+      "bytes": 227
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/oh-package-lock.json5",
+      "sha256": "7f826af0df41847d8edc2bc5eb5b718f7daec485a93adf727f66b604206fb9b8",
+      "bytes": 977
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/empty-shell/oh-package.json5",
+      "sha256": "077a6fdeae899a39081cf9602dac6343015ccf56c54d0fadf7993735c1071456",
+      "bytes": 202
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/env-requirements.json",
+      "sha256": "f6279afcdaf6d49ca833f02732dc137d171349c6030c4314c5881acd05cd382d",
+      "bytes": 6669
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/agent-phases.md",
+      "sha256": "3b81a0cd37788d6ac3a8407347194189384c04ac04e0900150bc72cd914b67be",
+      "bytes": 5690
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/business-spec-policy.md",
+      "sha256": "9215385d940db05be47d8021aab139af29d094f03c4abf1eee7257fba830fbc2",
+      "bytes": 4600
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/device-cost-economy-contract.md",
+      "sha256": "2f29f685aa4b80995f5098befb48bdb71a912fa4f123f7c671a91d0d6885d44b",
+      "bytes": 5289
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/dispatcher-core-contract.md",
+      "sha256": "c975f1461e1930ede25ae68136b5c4594df345b5f54e8aecd6a0e1037dd76479",
+      "bytes": 7115
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/gui-first-test-synthesis-contract.md",
+      "sha256": "2a88d7cb66563c420d27b78d99de1494c1d493e2fb22402453d6725e100e6c79",
+      "bytes": 7599
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/hypium-real-outcome-contract.md",
+      "sha256": "ea4aa7387a197c693e70a2ec4c8b08db15dbece5e3057ef8e4b8d97f6bdd87fa",
+      "bytes": 6110
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/README.md",
+      "sha256": "c5c7cae005db884f7c0d7585dfd5bdb408b39d5f3644e3b91f20ce1f4f8f1f86",
+      "bytes": 1018
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-android-behavior-agent.md",
+      "sha256": "0f49c3a271dd5cde59b8ac4ff423202aef8a6e77aa04484f2fd8c016301d2194",
+      "bytes": 8325
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-android-behavior-worker.md",
+      "sha256": "94852bd0c9381c7b87504d9fec5400175b57287f8b705542dd2ece37cc9e5a50",
+      "bytes": 4342
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-code-reviewer.md",
+      "sha256": "6c49839f50da03170eda6afd3719c07efa64eedad64a59d1fde429906ef5d407",
+      "bytes": 3657
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-implementation-agent.md",
+      "sha256": "636ec83ef9775bcc872a51c22f86048ce3add1ccd61f5511f092de1ab08fbfb8",
+      "bytes": 21528
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-phase0-git-state.md",
+      "sha256": "c1dfc0179f4f6672e0e46ff8136a0974a5405806094482b147d3a66f14dc08bc",
+      "bytes": 11811
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-requirements-agent.md",
+      "sha256": "46dcf0944f303a211d979a3d8ee95fb2b7199ee8dcc1a778c3a709a2e53a5684",
+      "bytes": 11072
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-resource-audit-agent.md",
+      "sha256": "ea4064c71d72e43d12600714fca65474bcab9a49666f7d45ae4df779d68cdbd2",
+      "bytes": 4031
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-spec-agent.md",
+      "sha256": "9ce120fb7ab1f84e5cd48c22197b2f08b44e0c83cd9a6b29b0a70f8d77ee0f2a",
+      "bytes": 2588
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-test-reviewer.md",
+      "sha256": "4ff70b872333e6a6392f4e48ff6eff06cc30d5c8e4dada25a32d7fb4a880e3a7",
+      "bytes": 11542
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-ui-align-agent.md",
+      "sha256": "459464c8d7d6804679cbc50f271a13938b8b8e93c5b331a61921d28c7dc0d9bb",
+      "bytes": 45421
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-ui-repair-agent.md",
+      "sha256": "19afb1fe130f8069f509feef0b8ec801cef2e7eac1b10e3c99d7989e61480044",
+      "bytes": 11557
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase-agents/a2h-visual-judge-agent.md",
+      "sha256": "1cd76e15b37009879fa4dba04c61bf422f692517940037c6a6c8c5c416dec2e8",
+      "bytes": 19019
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase1-spec-test-contract.md",
+      "sha256": "01d7171f32fac60826ca6579f08dbfcfb7ae27c527c607fc9e255253a0354d43",
+      "bytes": 5442
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/phase2-ui-contract.md",
+      "sha256": "99eb4f904a4a4813c73e172adac602cfa37dfe7f33f920f1ce0439b29e4ef781",
+      "bytes": 13659
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/progressive-disclosure-contract.md",
+      "sha256": "b61e8618411c9ec9fdd288dcb0291b1a00b5bb0de91c69aded025f817251fd82",
+      "bytes": 2049
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/source-device-provider-contract.md",
+      "sha256": "98ce650de61e7bd161e3ecfab66c9c3fec644f3f129e336f6d112bbb7101e330",
+      "bytes": 5665
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/references/visual-agent-audit.md",
+      "sha256": "72b8f912118a205cca9edc2009b4110059f498ad7ca449588a586f68153b5b3b",
+      "bytes": 5370
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/scripts/phase2_checkpoint.py",
+      "sha256": "f985d913ea42ae718d6b54819264bb786c178a685cd78761ba71232a14c53c38",
+      "bytes": 6573
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/scripts/test_phase2_checkpoint.py",
+      "sha256": "38cf0dacc909f41e598d0c8e5949ea7aef53e0159422106e167beaa7b88c5fd1",
+      "bytes": 5214
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/scripts/test_visual_judge_compat.py",
+      "sha256": "1ed4d8bdbac8c18a9b49571d6f0e8b68c97c71b94cb0a21e3730c166165237b7",
+      "bytes": 5920
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/scripts/visual_judge_codex.py",
+      "sha256": "a13e6f533811fb64c3feb4c752311924476d47d53c6eb1afe4372024c29886ff",
+      "bytes": 17647
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/SKILL.md",
+      "sha256": "5a1d8c1eaadcda46ab9b27feb27b4fcd74732dd2074629db0de943dedfdf1e14",
+      "bytes": 26291
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/references/conversion-rules.md",
+      "sha256": "2c5e397246a6eca91599d111f6e4d279f757cada12f5383bace66d997719b547",
+      "bytes": 22921
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/references/dependency-analysis-rules.md",
+      "sha256": "9c7c3e81532a9452a8191b4a426b59378223ff95715d2be88f27d8bddb558b35",
+      "bytes": 14050
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/references/xml-drawable-to-svg-rules.md",
+      "sha256": "a1516f5054d72b556bd753c141a4e7c1041665bf74453099b2e23bf0fe232434",
+      "bytes": 17321
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/.gitignore",
+      "sha256": "06525ad3d70bbef50da766f10905548f147490e8b51f8e1da00019191cb2f70c",
+      "bytes": 133
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/AppScope/app.json5",
+      "sha256": "130f922052b36f33def95aa09f376bb67ad97d151765120ec84956653a49784e",
+      "bytes": 217
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/AppScope/resources/base/element/string.json",
+      "sha256": "88addc86ea5a8952abac21a1041283dcae431df69a6b1b847c03a30d9ea915d6",
+      "bytes": 93
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/AppScope/resources/base/media/background.png",
+      "sha256": "497edeafc51af043c73e72ee8c4fbac4663357ef1ba275c0289f31a366b26239",
+      "bytes": 91942
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/AppScope/resources/base/media/foreground.png",
+      "sha256": "61a796d5a9fc5853e9cd0f1e3e730896a6bcb94a34a37765c4d1959bf64dfa43",
+      "bytes": 15325
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/AppScope/resources/base/media/layered_image.json",
+      "sha256": "76a2bd0f901b36da2c1b7d75e168ec0175e1cca76f1e281366a222484d094372",
+      "bytes": 111
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/build-profile.json5",
+      "sha256": "567af69b9939b2b2ed28dcc30056db189ac95c48d224fd73b243a6e6a5da4098",
+      "bytes": 759
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/code-linter.json5",
+      "sha256": "8d23e7c02a890ef1f31550cebcc6627680631de5178e012e72830236390861e0",
+      "bytes": 856
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/.gitignore",
+      "sha256": "c4868dbab8112ec2283b23448ad795702a967bb55229333ab317cbeb8c3ad690",
+      "bytes": 55
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/build-profile.json5",
+      "sha256": "e0c0cea96c07b8248381e0e98bb71128a072b4acdbe4280daf349fe9c9c2d60c",
+      "bytes": 510
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/hvigorfile.ts",
+      "sha256": "67cc02aa9ccf2f3a2c58e7fee4b6e3a00ffb6128c11f76b7fec5f00ad2d63581",
+      "bytes": 227
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/obfuscation-rules.txt",
+      "sha256": "1c127360e10209c7fe0a43e3edf9504c34ad33a75882904254d4acc2b33b6cc5",
+      "bytes": 1002
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/oh-package.json5",
+      "sha256": "26a46a29d929989275ebc6478db0a3b8bd9042dbb8265da0926213c2c4dee9af",
+      "bytes": 175
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/ets/entryability/EntryAbility.ets",
+      "sha256": "7f82c1fd62b87228b2883253cf545d7f0a7b9eafeac0d238fe8ac57b3a9c9b11",
+      "bytes": 1723
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/ets/entrybackupability/EntryBackupAbility.ets",
+      "sha256": "e005230e90b4751995be7cfbbaca8efe9c353ab3ced3f6584d9ab19894cd0906",
+      "bytes": 507
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/ets/pages/Index.ets",
+      "sha256": "a4a245f63c440ecbf347b0e0409ec38684c43fd1ec4104df5f9405292231d328",
+      "bytes": 565
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/module.json5",
+      "sha256": "76442238ed43833a9df0302d2cebcd9b706bc3c6afd9ef2245ba0a8755d7c4d6",
+      "bytes": 1339
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/element/color.json",
+      "sha256": "918673b5bb1f60df647a8aa1a5028de71d7fc92d10f67fb05474ca048bd4990a",
+      "bytes": 100
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/element/float.json",
+      "sha256": "95061c2506c7446e94af79ea7cd86ff06f385dbab9449567d8b3489dfb3ed241",
+      "bytes": 94
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/element/string.json",
+      "sha256": "d47cc334413186979f77e3200e91b6f3e939a8fa9bd8ff027d6e92dee8b3cccb",
+      "bytes": 249
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/media/background.png",
+      "sha256": "497edeafc51af043c73e72ee8c4fbac4663357ef1ba275c0289f31a366b26239",
+      "bytes": 91942
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/media/foreground.png",
+      "sha256": "57e549283f255505a649042f36a1d6793c307a69a94c9fa7e27a38af38ddbe8c",
+      "bytes": 8805
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/media/layered_image.json",
+      "sha256": "76a2bd0f901b36da2c1b7d75e168ec0175e1cca76f1e281366a222484d094372",
+      "bytes": 111
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/media/startIcon.png",
+      "sha256": "567c7c0c7a321ca180e010ad880f0f7519f6d351ac2b9665e2ee710e7cfe7778",
+      "bytes": 20093
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/profile/backup_config.json",
+      "sha256": "4e52465f40ba57737d3a900a019082a4c87b1b076cea52d32235a4ff0cdbd533",
+      "bytes": 36
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/base/profile/main_pages.json",
+      "sha256": "de411f492c977c9d4e4c155c26b0f980c1f5f69fbd15587e58bfbd43bf810434",
+      "bytes": 39
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/main/resources/dark/element/color.json",
+      "sha256": "eb6e03d16941e4f6de9625f334def06aec846e6b514cbdb3d470a212af8abc41",
+      "bytes": 100
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/mock/mock-config.json5",
+      "sha256": "60536a3ce2c7d65fe6c682a5dabc229acb5597dcda69138151ac482dd0f157ba",
+      "bytes": 5
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/ohosTest/ets/test/Ability.test.ets",
+      "sha256": "8600c6681413e2ee3283671c6a67c2bb1421726559163aca8596ff17d2a389d6",
+      "bytes": 1734
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/ohosTest/ets/test/List.test.ets",
+      "sha256": "c2300b6cb78c4e2469e72ce7d0d79f5207bc5004f14cdac0bbf859da248dad15",
+      "bytes": 99
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/ohosTest/module.json5",
+      "sha256": "0b2ba5ea68f5aa66a8d93e11de778323675cd2ffb2cbb285ff3232a24c38c3ad",
+      "bytes": 251
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/test/List.test.ets",
+      "sha256": "268e4980ef2fdfe0c7ff6a19402bc214ab90f25807998098d2513cc50e9dd86b",
+      "bytes": 105
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/entry/src/test/LocalUnit.test.ets",
+      "sha256": "ab72e1fa03e7c61ec51a52fe56fd366f66aa1a4415e18c7953daf5be14f488b7",
+      "bytes": 1624
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/hvigor/hvigor-config.json5",
+      "sha256": "d38f161cbab8a24d263798d82e027d5f22e6543181839abf4e42e14da99da0bd",
+      "bytes": 1460
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/hvigorfile.ts",
+      "sha256": "383227660c07fa9335caf3e65b8975c65fcbcc8b910ba84d0bc67b22afcd56cd",
+      "bytes": 227
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/oh-package-lock.json5",
+      "sha256": "7f826af0df41847d8edc2bc5eb5b718f7daec485a93adf727f66b604206fb9b8",
+      "bytes": 977
+    },
+    {
+      "path": "skills/hmos-a2h-end-to-end/vendor/android2hmos_resources_convert/template/oh-package.json5",
+      "sha256": "077a6fdeae899a39081cf9602dac6343015ccf56c54d0fadf7993735c1071456",
+      "bytes": 202
+    }
+  ]
+}

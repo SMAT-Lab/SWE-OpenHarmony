@@ -1,0 +1,24 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index b7ba967baf26da823b637e334d3d3b66906a15fc..acd25509c7db88590738ebe80b4b59be4084ec14 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -588,9 +588,19 @@ struct Index {
+   }
+ 
+   private closeCreateDialog(): void {
++    this.actionStatus = '';
++    this.setState(this.fabReturnState);
+   }
+ 
+   private createLocalFile(): void {
++    const normalizedName: string = this.newFileName.trim();
++    if (normalizedName.length === 0) {
++      return;
++    }
++    this.createdFileName = normalizedName;
++    this.setState(this.fabReturnState);
++    this.actionTick += 1;
++    this.actionStatus = `CREATE completed: ${normalizedName}`;
+   }
+ 
+   private preferenceChecked(row: PreferenceRow): boolean {

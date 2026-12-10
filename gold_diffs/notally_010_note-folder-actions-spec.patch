@@ -1,0 +1,192 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 65c693e..925adc4 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -16,17 +16,32 @@ interface ChecklistItem {
+   checked: boolean
+ }
+ 
++interface SettingsStore {
++  view: string
++  theme: string
++  dateFormat: string
++  textSize: string
++  maxTitleLines: number
++  maxListItems: number
++  maxNoteLines: number
++}
++
+ PersistentStorage.persistProp('notally_checklist_store', '')
++PersistentStorage.persistProp('notally_settings_store', '')
+ 
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
+   @StorageLink('notally_checklist_store') checklistStore: string = ''
++  @StorageLink('notally_settings_store') settingsStore: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+   @State viewMode: string = 'List'
++  @State themeMode: string = 'Follow system'
++  @State dateFormat: string = '1 day ago'
++  @State textSize: string = 'Medium'
+   @State searchScope: string = 'Notes'
+   @State labelName: string = 'Work'
+   @State seededMode: string = '__unset__'
+@@ -55,6 +70,7 @@ struct Index {
+   private menuRows: string[] = ['Labels', 'Export', 'Change color', 'Make a copy', 'Delete', 'Archive']
+ 
+   aboutToAppear() {
++    this.restoreSettings()
+     this.applySeedMode()
+     this.fixtureReady = true
+   }
+@@ -545,9 +561,9 @@ struct Index {
+       Column() {
+         this.SectionTitle('Appearance')
+         this.PreferenceRow('View', this.viewMode, 'pref_view', 'view')
+-        this.PreferenceRow('Theme', 'Follow system', 'pref_theme', 'theme')
+-        this.PreferenceRow('Date format', '1 day ago', 'pref_date_format', 'date_format')
+-        this.PreferenceRow('Text size', 'Medium', 'pref_text_size', 'text_size')
++        this.PreferenceRow('Theme', this.themeMode, 'pref_theme', 'theme')
++        this.PreferenceRow('Date format', this.dateFormat, 'pref_date_format', 'date_format')
++        this.PreferenceRow('Text size', this.textSize, 'pref_text_size', 'text_size')
+ 
+         this.SectionDivider()
+         this.SectionTitle('Content density')
+@@ -601,7 +617,7 @@ struct Index {
+         .fontSize(16)
+         .fontColor('#222222')
+         .width('100%')
+-      Text(value)
++      Text(this.preferenceSummary(actionKey, value))
+         .fontSize(14)
+         .fontColor('#777777')
+         .margin({ top: 2 })
+@@ -655,6 +671,7 @@ struct Index {
+         .blockColor('#03A9F4')
+         .key(keyName)
+         .onChange((newValue: number) => {
++          this.updateDensitySetting(keyName, Math.round(newValue))
+           this.setState('page_0011_settings_after_seekbar')
+         })
+     }
+@@ -1135,20 +1152,20 @@ struct Index {
+           .width('100%')
+           .margin({ bottom: 14 })
+         if (this.activeDialog === 'theme') {
+-          this.DialogChoice('Follow system', true, 'settings_noop')
+-          this.DialogChoice('Light', false, 'settings_noop')
+-          this.DialogChoice('Dark', false, 'settings_noop')
++          this.DialogChoice('Follow system', this.themeMode === 'Follow system', 'theme')
++          this.DialogChoice('Light', this.themeMode === 'Light', 'theme')
++          this.DialogChoice('Dark', this.themeMode === 'Dark', 'theme')
+         } else if (this.activeDialog === 'date_format') {
+-          this.DialogChoice('1 day ago', true, 'settings_noop')
+-          this.DialogChoice('Jul 1, 2026', false, 'settings_noop')
+-          this.DialogChoice('2026-07-01', false, 'settings_noop')
++          this.DialogChoice('1 day ago', this.dateFormat === '1 day ago', 'date_format')
++          this.DialogChoice('Jul 1, 2026', this.dateFormat === 'Jul 1, 2026', 'date_format')
++          this.DialogChoice('2026-07-01', this.dateFormat === '2026-07-01', 'date_format')
+         } else if (this.activeDialog === 'text_size') {
+-          this.DialogChoice('Small', false, 'settings_noop')
+-          this.DialogChoice('Medium', true, 'settings_noop')
+-          this.DialogChoice('Large', false, 'settings_noop')
++          this.DialogChoice('Small', this.textSize === 'Small', 'text_size')
++          this.DialogChoice('Medium', this.textSize === 'Medium', 'text_size')
++          this.DialogChoice('Large', this.textSize === 'Large', 'text_size')
+         } else {
+-          this.DialogChoice('List', this.viewMode === 'List', 'view_list')
+-          this.DialogChoice('Grid', this.viewMode === 'Grid', 'view_grid')
++          this.DialogChoice('List', this.viewMode === 'List', 'view')
++          this.DialogChoice('Grid', this.viewMode === 'Grid', 'view')
+         }
+         Row() {
+           Blank().layoutWeight(1)
+@@ -1395,15 +1412,75 @@ struct Index {
+     .width('100%')
+     .alignItems(VerticalAlign.Center)
+     .key('dialog_choice_' + title.toLowerCase())
+-    .onClick(() => {
+-      if (actionKey === 'view_list') {
+-        this.closeDialog()
+-      } else if (actionKey === 'view_grid') {
+-        this.closeDialog()
+-      } else if (actionKey === 'settings_noop') {
+-        this.closeDialog()
+-      }
+-    })
++    .onClick(() => this.chooseSetting(actionKey, title))
++  }
++
++  private preferenceSummary(setting: string, fallback: string): string {
++    if (setting === 'view') {
++      return this.viewMode
++    } else if (setting === 'theme') {
++      return this.themeMode
++    } else if (setting === 'date_format') {
++      return this.dateFormat
++    } else if (setting === 'text_size') {
++      return this.textSize
++    }
++    return fallback
++  }
++
++  private chooseSetting(setting: string, value: string) {
++    if (setting === 'view') {
++      this.viewMode = value
++    } else if (setting === 'theme') {
++      this.themeMode = value
++    } else if (setting === 'date_format') {
++      this.dateFormat = value
++    } else if (setting === 'text_size') {
++      this.textSize = value
++    }
++    this.persistSettings()
++    this.closeDialog()
++  }
++
++  private updateDensitySetting(keyName: string, value: number) {
++    if (keyName === 'slider_max_title') {
++      this.maxTitleLines = value
++    } else if (keyName === 'slider_max_items') {
++      this.maxListItems = value
++    } else if (keyName === 'slider_max_note') {
++      this.maxNoteLines = value
++    }
++    this.persistSettings()
++  }
++
++  private persistSettings() {
++    this.settingsStore = JSON.stringify({
++      view: this.viewMode,
++      theme: this.themeMode,
++      dateFormat: this.dateFormat,
++      textSize: this.textSize,
++      maxTitleLines: this.maxTitleLines,
++      maxListItems: this.maxListItems,
++      maxNoteLines: this.maxNoteLines
++    } as SettingsStore)
++  }
++
++  private restoreSettings() {
++    if (this.settingsStore.length === 0) {
++      return
++    }
++    try {
++      const store = JSON.parse(this.settingsStore) as SettingsStore
++      this.viewMode = store.view
++      this.themeMode = store.theme
++      this.dateFormat = store.dateFormat
++      this.textSize = store.textSize
++      this.maxTitleLines = store.maxTitleLines
++      this.maxListItems = store.maxListItems
++      this.maxNoteLines = store.maxNoteLines
++    } catch (error) {
++      this.settingsStore = ''
++    }
+   }
+ 
+   private applySeedMode() {

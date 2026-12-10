@@ -1,0 +1,43 @@
+diff --git a/entry/src/main/ets/pages/MainPage.ets b/entry/src/main/ets/pages/MainPage.ets
+index f82c312998280ed2626b7b8526a046637d631b34..fbe60f152cc3e7d03bc06d38b766b3e095cf3c09 100644
+--- a/entry/src/main/ets/pages/MainPage.ets
++++ b/entry/src/main/ets/pages/MainPage.ets
+@@ -67,6 +67,14 @@ struct MainPage {
+     this.selectedNames = [];
+   }
+ 
++  private cycleVirtualFolder(): void {
++    const folders: string[] = ['Notebook', 'Favourites', 'Recent', 'Popular'];
++    const current: number = folders.indexOf(this.virtualFolder);
++    this.currentFolder = '';
++    this.virtualFolder = folders[(current + 1) % folders.length];
++    this.resetSelection();
++  }
++
+   @Builder
+   navItem(label: string, icon: Resource, key: string, index: number) {
+     Column() {
+@@ -250,7 +258,7 @@ struct MainPage {
+         .accessibilityText('Create a new file or folder')
+         .onClick(() => { this.nfdVisible = true; })
+         .priorityGesture(LongPressGesture({ duration: 500 }).onAction(() => {
+-          this.activeOverlay = 'goto';
++          this.cycleVirtualFolder();
+         }))
+       }.width('100%')
+     }.width('100%').layoutWeight(1)
+@@ -420,11 +428,9 @@ struct MainPage {
+       if (this.activeOverlay !== 'goto') {
+         Row({ space: 8 }) {
+           Button('CANCEL').key('dialog_cancel').onClick(() => {
+-            // Delete keeps the pre-existing shell behavior; all To-Do menus
+-            // always close without modifying their presentation seed.
+-            if (this.activeOverlay !== 'delete') {
+-              this.activeOverlay = '';
+-            }
++            // Cancelling is state-preserving for delete and presentation-only
++            // To-Do dialogs: dismiss without mutating selection or fixture data.
++            this.activeOverlay = '';
+           })
+           if (this.activeOverlay === 'delete') {
+             Button('DELETE').key('dialog_confirm_delete').onClick(() => { this.activeOverlay = ''; })

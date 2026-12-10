@@ -1,0 +1,81 @@
+{
+  "scope": {
+    "instances": 70,
+    "apps": 7,
+    "methods_per_configuration": 301
+  },
+  "reconciliation_policy": "Canonical 301-method inventory; missing or unexecuted methods are non-pass; the documented quillpad_002 test_st_08 evaluator repair is applied.",
+  "totals": {
+    "configurations": 8,
+    "runs": 560,
+    "passed": 583,
+    "denominator": 2408,
+    "full_passes": 50
+  },
+  "configurations": [
+    {
+      "cell": "opencode__gpt-5.6-sol",
+      "configuration": "GPT-5.6-Sol / OpenCode",
+      "runs": 70,
+      "passed": 113,
+      "denominator": 301,
+      "full_passes": 11
+    },
+    {
+      "cell": "pi__gpt-5.6-sol",
+      "configuration": "GPT-5.6-Sol / Pi",
+      "runs": 70,
+      "passed": 97,
+      "denominator": 301,
+      "full_passes": 7
+    },
+    {
+      "cell": "opencode__glm-5.2",
+      "configuration": "GLM-5.2 / OpenCode",
+      "runs": 70,
+      "passed": 53,
+      "denominator": 301,
+      "full_passes": 3
+    },
+    {
+      "cell": "opencode__kimi-2.7",
+      "configuration": "Kimi-2.7 / OpenCode",
+      "runs": 70,
+      "passed": 67,
+      "denominator": 301,
+      "full_passes": 3
+    },
+    {
+      "cell": "opencode__minimax-m3",
+      "configuration": "MiniMax-M3 / OpenCode",
+      "runs": 70,
+      "passed": 62,
+      "denominator": 301,
+      "full_passes": 8
+    },
+    {
+      "cell": "pi__glm-5.2",
+      "configuration": "GLM-5.2 / Pi",
+      "runs": 70,
+      "passed": 90,
+      "denominator": 301,
+      "full_passes": 9
+    },
+    {
+      "cell": "pi__kimi-2.7",
+      "configuration": "Kimi-2.7 / Pi",
+      "runs": 70,
+      "passed": 46,
+      "denominator": 301,
+      "full_passes": 4
+    },
+    {
+      "cell": "pi__minimax-m3",
+      "configuration": "MiniMax-M3 / Pi",
+      "runs": 70,
+      "passed": 55,
+      "denominator": 301,
+      "full_passes": 5
+    }
+  ]
+}

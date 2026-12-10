@@ -1,0 +1,135 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 65c693e..0741af2 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -16,13 +16,19 @@ interface ChecklistItem {
+   checked: boolean
+ }
+ 
++interface EditorPinStore {
++  notes: NoteCard[]
++}
++
+ PersistentStorage.persistProp('notally_checklist_store', '')
++PersistentStorage.persistProp('notally_editor_pin_store', '')
+ 
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
+   @StorageLink('notally_checklist_store') checklistStore: string = ''
++  @StorageLink('notally_editor_pin_store') editorPinStore: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+@@ -55,6 +61,7 @@ struct Index {
+   private menuRows: string[] = ['Labels', 'Export', 'Change color', 'Make a copy', 'Delete', 'Archive']
+ 
+   aboutToAppear() {
++    this.restoreEditorPins()
+     this.applySeedMode()
+     this.fixtureReady = true
+   }
+@@ -309,7 +316,7 @@ struct Index {
+       if (this.noteCards().length > 0) {
+         ForEach(this.noteCards(), (note: NoteCard) => {
+           this.NoteCardView(note)
+-        }, (note: NoteCard) => note.title + note.time)
++        }, (note: NoteCard) => note.id + '_' + (note.pinned ? 'pinned' : 'unpinned'))
+       } else {
+         this.EmptyStateImage(this.emptyMedia())
+       }
+@@ -782,7 +789,7 @@ struct Index {
+         .height(48)
+         .justifyContent(FlexAlign.Center)
+         .key('editor_back_save')
+-        .onClick(() => this.closeEditorShell())
++        .onClick(() => this.saveEditor())
+         Blank().layoutWeight(1)
+         Row() {
+           Image($r('app.media.pin'))
+@@ -1534,7 +1541,12 @@ struct Index {
+         rows = rows.concat([note])
+       }
+     })
+-    return rows
++    return rows.slice().sort((left: NoteCard, right: NoteCard) => {
++      if (left.pinned === right.pinned) {
++        return 0
++      }
++      return left.pinned ? -1 : 1
++    })
+   }
+ 
+   private titleSliderValue(): number {
+@@ -1890,7 +1902,7 @@ struct Index {
+     this.editorBodyDraft = note.body
+     this.editorItems = this.copyItems(note.items)
+     this.editorItemDraft = ''
+-    this.editorPinActive = false
++    this.editorPinActive = note.pinned
+     this.editingChecklistIndex = -1
+     this.editingChecklistDraft = ''
+     this.setState(note.list ? 'page_0017_make_list_new' : 'page_0015_take_note_filled')
+@@ -1898,16 +1910,24 @@ struct Index {
+ 
+   private saveEditor() {
+     const title = this.editorTitleDraft.length > 0 ? this.editorTitleDraft : (this.isListEditor() ? 'Groceries' : 'Alpha')
++    const noteId = this.editingNoteId.length > 0 ? this.editingNoteId : (this.isListEditor() ? 'groceries' : 'alpha')
++    const existing = this.findNote(noteId)
+     if (this.isListEditor()) {
+       if (this.editorItemDraft.length > 0) {
+         this.editorItems = this.editorItems.concat([this.makeItem(this.editorItemDraft, false)])
+         this.editorItemDraft = ''
+       }
+       const items = this.editorItems.length > 0 ? this.copyItems(this.editorItems) : [this.makeItem('milk', false)]
+-      this.upsertNote(this.makeListNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'groceries', title, items, 'notes'))
++      const nextList = this.makeListNote(noteId, title, items, 'notes')
++      nextList.pinned = this.editorPinActive
++      this.upsertNote(nextList)
+       this.setState('page_0021_notes_after_list_save')
+     } else {
+-      this.upsertNote(this.makeTextNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'alpha', title, this.editorBodyDraft, 'notes'))
++      const nextText = this.makeTextNote(noteId, title, this.editorBodyDraft, 'notes')
++      nextText.pinned = this.editorPinActive
++      nextText.color = existing ? existing.color : '#FFFFFF'
++      nextText.labels = existing ? existing.labels.slice() : []
++      this.upsertNote(nextText)
+       this.setState('page_0016_notes_after_text_save')
+     }
+     this.editingNoteId = ''
+@@ -2195,7 +2215,33 @@ struct Index {
+   }
+ 
+   private upsertNote(next: NoteCard) {
+-    return
++    let rows: NoteCard[] = []
++    let replaced = false
++    this.notes.forEach((note: NoteCard) => {
++      if (note.id === next.id) {
++        rows = rows.concat([next])
++        replaced = true
++      } else {
++        rows = rows.concat([note])
++      }
++    })
++    this.notes = replaced ? rows : rows.concat([next])
++    const store: EditorPinStore = { notes: this.notes.slice() }
++    this.editorPinStore = JSON.stringify(store)
++    AppStorage.setOrCreate('notally_editor_pin_store', this.editorPinStore)
++    AppStorage.set('notally_editor_pin_store', this.editorPinStore)
++  }
++
++  private restoreEditorPins() {
++    if (this.editorPinStore.length === 0) {
++      return
++    }
++    try {
++      const store = JSON.parse(this.editorPinStore) as EditorPinStore
++      this.notes = store.notes
++    } catch (error) {
++      this.editorPinStore = ''
++    }
+   }
+ 
+   private moveNote(id: string, folder: string) {

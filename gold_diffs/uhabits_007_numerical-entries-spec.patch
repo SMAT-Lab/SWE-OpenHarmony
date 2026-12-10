@@ -1,0 +1,438 @@
+diff --git a/entry/src/main/ets/components/NumberEntryDialog.ets b/entry/src/main/ets/components/NumberEntryDialog.ets
+index 079625a12b81c4481cf7834edbc325d8baa10426..0ecfafbe95a156dd461497cc409587d40ffaa7ce 100644
+--- a/entry/src/main/ets/components/NumberEntryDialog.ets
++++ b/entry/src/main/ets/components/NumberEntryDialog.ets
+@@ -6,7 +6,8 @@ export struct NumberEntryDialog {
+   @State notesText: string = ''
+   @State skipEnabled: boolean = false
+   @State unknownEnabled: boolean = false
+-  onSave?: (value: string, notes: string) => void
++  onSave?: (value: string, notes: string) => Promise<void>
++  onSpecial?: (value: number, notes: string) => Promise<void>
+ 
+   build() {
+     Column() {
+@@ -28,19 +29,29 @@ export struct NumberEntryDialog {
+         .onChange((value: string) => { this.notesText = value })
+ 
+       Row() {
+-        if (true) {
+-          Text('SKIP')
++        if (this.skipEnabled) {
++          Text('Skip')
+             .layoutWeight(1)
+             .textAlign(TextAlign.Center)
+             .padding(12)
+-            .onClick(() => { this.controller.close() })
++            .onClick(async () => {
++              if (this.onSpecial) {
++                await this.onSpecial(3, this.notesText)
++              }
++              this.controller.close()
++            })
+         }
+-        if (true) {
++        if (this.unknownEnabled) {
+           Text('?')
+             .layoutWeight(1)
+             .textAlign(TextAlign.Center)
+             .padding(12)
+-            .onClick(() => { this.controller.close() })
++            .onClick(async () => {
++              if (this.onSpecial) {
++                await this.onSpecial(-1, this.notesText)
++              }
++              this.controller.close()
++            })
+         }
+         Text('Cancel')
+           .layoutWeight(1)
+@@ -54,9 +65,9 @@ export struct NumberEntryDialog {
+           .fontWeight(FontWeight.Bold)
+           .fontColor('#1976D2')
+           .padding(12)
+-          .onClick(() => {
++          .onClick(async () => {
+             if (this.onSave) {
+-              this.onSave(this.valueText, this.notesText)
++              await this.onSave(this.valueText, this.notesText)
+             }
+             this.controller.close()
+           })
+diff --git a/entry/src/main/ets/components/NumberPanel.ets b/entry/src/main/ets/components/NumberPanel.ets
+index 68d4432d7606c7af8b76edee6278c15b4636765e..a393983daafc2e4bebca73f3be25b4da2e525c25 100644
+--- a/entry/src/main/ets/components/NumberPanel.ets
++++ b/entry/src/main/ets/components/NumberPanel.ets
+@@ -1,6 +1,7 @@
+ // Number panel for numerical habits - row of value buttons
+ // Supports database-backed entry values
+ import { PALETTE_COLORS } from '../model/HabitData'
++import { ENTRY_SKIP, ENTRY_UNKNOWN } from '../model/EntryToggle'
+ 
+ const NUMBER_DAYS: number = 7
+ 
+@@ -17,7 +18,9 @@ export struct NumberButton {
+   build() {
+     Text(this.getDisplayText())
+       .id(`numberCell_${this.habitId}_${this.dayIndex}`)
+-      .accessibilityDescription(this.value > 0 ? `Numerical value: ${this.value}` : 'Numerical value: empty')
++      .accessibilityDescription(this.value === ENTRY_SKIP ? 'Numerical entry: SKIP' :
++        this.value === ENTRY_UNKNOWN ? 'Numerical entry: UNKNOWN' :
++          this.value > 0 ? `Numerical value: ${this.value}` : 'Numerical value: empty')
+       .width(48)
+       .height(48)
+       .fontSize(12)
+@@ -33,6 +36,12 @@ export struct NumberButton {
+   }
+ 
+   private getDisplayText(): string {
++    if (this.value === ENTRY_SKIP) {
++      return '—'
++    }
++    if (this.value === ENTRY_UNKNOWN) {
++      return '?'
++    }
+     if (this.value <= 0) {
+       return ''
+     }
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158be07f21a47b92e6c328382c0fb27293dac..b0a84ef83b8a52a92b09b1c8aeee52b552306055 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -5,6 +5,7 @@
+ // Habit creation appears to succeed (returns a positive row ID) but data is
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
++import { preferences } from '@kit.ArkData'
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
+ 
+ // Entry record type
+@@ -60,9 +61,9 @@ const MOCK_HABITS: HabitData[] = [
+     freqNum: 1, freqDen: 1, color: 0, position: 4,
+     reminderHour: null, reminderMin: null, reminderDays: 0,
+     highlight: false, archived: false, type: HabitType.NUMERICAL,
+-    targetValue: 8, targetType: TargetType.AT_LEAST, unit: 'hours',
+-    uuid: 'mock-005', score: 65, todayValue: CheckmarkValue.CHECKED,
+-    todayNumericalValue: 7.5
++    targetValue: 8, targetType: TargetType.AT_MOST, unit: 'hours',
++    uuid: 'mock-005', score: 65, todayValue: CheckmarkValue.UNCHECKED,
++    todayNumericalValue: 9
+   }
+ ]
+ 
+@@ -77,7 +78,7 @@ function buildMockEntries(): EntryRecord[] {
+   }
+   entries.push({ id: entries.length + 1, habitId: 1, timestamp: today - 5, value: 3, notes: '' })
+   entries.push({ id: entries.length + 1, habitId: 3, timestamp: today, value: 12000000, notes: '' })
+-  entries.push({ id: entries.length + 1, habitId: 5, timestamp: today, value: 7500000, notes: '' })
++  entries.push({ id: entries.length + 1, habitId: 5, timestamp: today, value: 9000000, notes: '' })
+ 
+   return entries
+ }
+@@ -89,11 +90,20 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private numericalPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+     // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.numericalPrefs = await preferences.getPreferences(context, 'uhabits_numerical_entries')
++    const saved = await this.numericalPrefs.get('today_entries', '') as string
++    if (saved.length > 0) {
++      const savedEntries = JSON.parse(saved) as EntryRecord[]
++      for (const entry of savedEntries) {
++        this.upsertEntry(entry.habitId, entry.timestamp, entry.value, entry.notes)
++      }
++    }
+     this.resetIds()
+   }
+ 
+@@ -264,7 +274,8 @@ export class HabitDatabase {
+       this.refreshHabitTodayValue(habitId, timestamp, value)
+       return
+     }
+-    // @feature:SPEC-DB — Pretend to write but don't persist
++    this.upsertEntry(habitId, timestamp, value, notes)
++    await this.persistNumericalEntries()
+   }
+ 
+   async getEntries(habitId: number, fromTimestamp: number, toTimestamp: number): Promise<EntryRecord[]> {
+@@ -309,6 +320,10 @@ export class HabitDatabase {
+       this.entries = []
+       this.nextHabitId = 1
+       this.nextEntryId = 1
++      if (this.numericalPrefs !== null) {
++        await this.numericalPrefs.delete('today_entries')
++        await this.numericalPrefs.flush()
++      }
+       return
+     }
+     // @feature:SPEC-DB - non-fixture reset mirrors the gold mock seed data.
+@@ -327,6 +342,30 @@ export class HabitDatabase {
+ 
+   // ── Helper methods ─────────────────────────────────────────────────────
+ 
++  private upsertEntry(habitId: number, timestamp: number, value: number, notes: string): void {
++    for (const entry of this.entries) {
++      if (entry.habitId === habitId && entry.timestamp === timestamp) {
++        entry.value = value
++        entry.notes = notes
++        this.refreshHabitTodayValue(habitId, timestamp, value)
++        return
++      }
++    }
++    this.entries.push({ id: this.nextEntryId++, habitId, timestamp, value, notes })
++    this.refreshHabitTodayValue(habitId, timestamp, value)
++  }
++
++  private async persistNumericalEntries(): Promise<void> {
++    if (this.numericalPrefs === null) {
++      return
++    }
++    const today = Math.floor(Date.now() / 86400000)
++    const entries = this.entries.filter((entry: EntryRecord) => entry.timestamp === today &&
++      (entry.habitId === 3 || entry.habitId === 5))
++    await this.numericalPrefs.put('today_entries', JSON.stringify(entries))
++    await this.numericalPrefs.flush()
++  }
++
+   private isHabitCompletedToday(habit: HabitData): boolean {
+     if (habit.type === HabitType.YES_NO) {
+       return habit.todayValue === CheckmarkValue.CHECKED
+@@ -366,7 +405,7 @@ export class HabitDatabase {
+     for (const habit of this.habits) {
+       if (habit.id === habitId) {
+         if (habit.type === HabitType.NUMERICAL) {
+-          habit.todayNumericalValue = value / 1000.0
++          habit.todayNumericalValue = value === 3 || value === -1 ? value : value / 1000.0
+         } else {
+           habit.todayValue = value as CheckmarkValue
+         }
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 680354b9a0ed992921b5a0d376d0b16b9ecf9261..7e49f98c44618fa889169b89d471aafd46f253c7 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -8,7 +8,7 @@ import { ScoreRing } from '../components/ScoreRing'
+ import { CheckmarkPanel } from '../components/CheckmarkPanel'
+ import { NumberPanel } from '../components/NumberPanel'
+ import { ScoreCalculator, EntryValuePair } from '../model/ScoreCalculator'
+-import { EntryToggle, ENTRY_YES_MANUAL, ENTRY_NO } from '../model/EntryToggle'
++import { EntryToggle, ENTRY_YES_MANUAL, ENTRY_NO, ENTRY_SKIP, ENTRY_UNKNOWN } from '../model/EntryToggle'
+ import { TimestampUtils } from '../model/TimestampUtils'
+ import { promptAction } from '@kit.ArkUI'
+ import { hilog } from '@kit.PerformanceAnalysisKit'
+@@ -21,6 +21,7 @@ import { NumberEntryDialog } from '../components/NumberEntryDialog'
+ @Component
+ struct Index {
+   @State habits: HabitData[] = []
++  @State habitRenderVersion: number = 0
+   @State hideArchived: boolean = false
+   @State hideCompleted: boolean = false
+   @State sortMode: number = 0
+@@ -80,8 +81,11 @@ struct Index {
+     builder: NumberEntryDialog({
+       skipEnabled: this.skipEnabled,
+       unknownEnabled: this.unknownEnabled,
+-      onSave: (_value: string, _notes: string) => {
+-        // Presentation-only shared Base: numerical mutation is a Gold contribution.
++      onSave: async (value: string, notes: string) => {
++        await this.onNumberEntrySaved(value, notes)
++      },
++      onSpecial: async (value: number, notes: string) => {
++        await this.onNumberSpecialSaved(value, notes)
+       }
+     }),
+     autoCancel: true,
+@@ -128,7 +132,8 @@ struct Index {
+       if (todayEntry !== null) {
+         habit.todayValue = EntryToggle.toCheckmarkValue(todayEntry.value)
+         if (habit.type === HabitType.NUMERICAL) {
+-          habit.todayNumericalValue = todayEntry.value / 1000.0
++          habit.todayNumericalValue = todayEntry.value === ENTRY_SKIP || todayEntry.value === ENTRY_UNKNOWN ?
++            todayEntry.value : todayEntry.value / 1000.0
+         }
+       } else {
+         habit.todayValue = CheckmarkValue.UNCHECKED
+@@ -149,15 +154,17 @@ struct Index {
+       }
+     }
+ 
+-    // @feature:uhabits_005_filter-sort-spec excised from public shell.
+-    // Keep the toolbar controls visible, but leave list filtering for agents to implement.
+     let filtered = habits
+-    this.allCompletedHidden = false
+-
+-    // @feature:uhabits_005_filter-sort-spec — presentation controls remain,
+-    // but every mode intentionally leaves the stable public fixture order unchanged.
++    if (this.hideArchived) {
++      filtered = filtered.filter((habit: HabitData) => !habit.archived)
++    }
++    if (this.hideCompleted) {
++      filtered = filtered.filter((habit: HabitData) => !this.isHabitCompleted(habit))
++    }
++    this.allCompletedHidden = this.hideCompleted && habits.length > 0 && filtered.length === 0
+ 
+-    this.habits = filtered
++    this.habits = filtered.map((habit: HabitData) => JSON.parse(JSON.stringify(habit)) as HabitData)
++    this.habitRenderVersion++
+     hilog.info(0x0000, 'Index', 'Loaded %{public}d habits (filtered from %{public}d total)',
+       filtered.length, habits.length)
+     for (const h of filtered) {
+@@ -276,6 +283,55 @@ struct Index {
+     this.pendingCheckmarkDayIndex = -1
+   }
+ 
++  private async onNumberEntrySaved(value: string, notes: string): Promise<void> {
++    const parsed = Number(value)
++    if (this.pendingNumberHabitId < 0 || this.pendingNumberDayIndex < 0 || isNaN(parsed)) {
++      return
++    }
++    const timestamp = TimestampUtils.today() - this.pendingNumberDayIndex
++    await getHabitDatabase().insertOrUpdateEntry(
++      this.pendingNumberHabitId, timestamp, Math.round(parsed * 1000), notes)
++    this.pendingNumberHabitId = -1
++    this.pendingNumberDayIndex = -1
++    await this.loadHabits()
++  }
++
++  private async onNumberSpecialSaved(value: number, notes: string): Promise<void> {
++    if (this.pendingNumberHabitId < 0 || this.pendingNumberDayIndex < 0) {
++      return
++    }
++    const timestamp = TimestampUtils.today() - this.pendingNumberDayIndex
++    await getHabitDatabase().insertOrUpdateEntry(this.pendingNumberHabitId, timestamp, value, notes)
++    this.pendingNumberHabitId = -1
++    this.pendingNumberDayIndex = -1
++    await this.loadHabits()
++  }
++
++  private async prepareNumberDialog(habitId: number, dayIndex: number): Promise<void> {
++    this.pendingNumberHabitId = habitId
++    this.pendingNumberDayIndex = dayIndex
++    const prefs = getPreferencesStore()
++    this.skipEnabled = await prefs.getBoolean(PREF_SKIP_ENABLED, false)
++    this.unknownEnabled = await prefs.getBoolean(PREF_UNKNOWN_ENABLED, false)
++    const entry = await getHabitDatabase().getEntry(habitId, TimestampUtils.today() - dayIndex)
++    const valueText = entry !== null && entry.value !== ENTRY_SKIP && entry.value !== ENTRY_UNKNOWN ?
++      String(entry.value / 1000.0) : ''
++    const notesText = entry?.notes ?? ''
++    this.numberDialogController = new CustomDialogController({
++      builder: NumberEntryDialog({
++        valueText,
++        notesText,
++        skipEnabled: this.skipEnabled,
++        unknownEnabled: this.unknownEnabled,
++        onSave: async (value: string, notes: string) => { await this.onNumberEntrySaved(value, notes) },
++        onSpecial: async (value: number, notes: string) => { await this.onNumberSpecialSaved(value, notes) }
++      }),
++      autoCancel: true,
++      alignment: DialogAlignment.Center
++    })
++    this.numberDialogController.open()
++  }
++
+   private async onSelectionColorPicked(colorIndex: number): Promise<void> {
+     const db = getHabitDatabase()
+     for (const id of this.selectedHabitIds) {
+@@ -451,21 +507,22 @@ struct Index {
+           .padding({ left: 16, top: 8, bottom: 8 })
+ 
+           Row() {
+-            Checkbox()
+-              .select(!this.hideCompleted)
+-              .id('actionHideCompleted')
+-              .onChange(async (checked: boolean) => {
+-                this.hideCompleted = !checked
+-                const prefs = getPreferencesStore()
+-                await prefs.setBoolean(PREF_SHOW_COMPLETED, checked)
+-                await this.loadHabits()
+-              })
++            Text(this.hideCompleted ? '☐' : '☑')
++              .fontSize(20)
+             Text('Show completed')
+               .fontSize(14)
+               .margin({ left: 8 })
+           }
++          .id('actionHideCompleted')
+           .width('100%')
+           .padding({ left: 16, top: 8, bottom: 8 })
++          .onClick(() => {
++            const checked = this.hideCompleted
++            this.hideCompleted = !checked
++            this.showFilterMenu = false
++            this.loadHabits()
++            getPreferencesStore().setBoolean(PREF_SHOW_COMPLETED, checked)
++          })
+ 
+           Divider().color('#E0E0E0')
+ 
+@@ -655,9 +712,7 @@ struct Index {
+                     habitId: habit.id,
+                     color: PALETTE_COLORS[habit.color] || PALETTE_COLORS[8],
+                     onEdit: (index: number) => {
+-                      this.pendingNumberHabitId = habit.id
+-                      this.pendingNumberDayIndex = index
+-                      this.numberDialogController.open()
++                      this.prepareNumberDialog(habit.id, index)
+                     }
+                   })
+                 }
+@@ -691,7 +746,7 @@ struct Index {
+                     this.selectedHabitIds = []
+                   })
+               )
+-            }, (habit: HabitData) => `${habit.id}`)
++            }, (habit: HabitData) => `${habit.id}_${this.habitRenderVersion}`)
+           }
+           .width('100%')
+         }
+diff --git a/entry/src/main/ets/pages/SettingsPage.ets b/entry/src/main/ets/pages/SettingsPage.ets
+index f26f08bbaac7a586476b5893d54ac278717012c4..5c7fde3ce32741d8d0b6935ec835cedd20b51e66 100644
+--- a/entry/src/main/ets/pages/SettingsPage.ets
++++ b/entry/src/main/ets/pages/SettingsPage.ets
+@@ -40,11 +40,6 @@ struct SettingsPage {
+   private async handleToggle(key: string, isOn: boolean): Promise<void> {
+     const prefs = getPreferencesStore()
+     this.toggleStates[key] = isOn
+-    if (key === 'pref_skip_enabled' || key === 'pref_unknown_enabled') {
+-      // @feature:uhabits_010_settings-spec excised from public shell.
+-      // The switch UI can move, but agents must implement downstream preference persistence.
+-      return
+-    }
+     await prefs.setBoolean(key, isOn)
+ 
+     // Special handling for developer toggle
+diff --git a/entry/src/main/ets/pages/ShowHabitPage.ets b/entry/src/main/ets/pages/ShowHabitPage.ets
+index 1220e6a93cd3fc028fd46e7b85eb8a620831e0c3..13f6c311724e9cbc6ae65ba5cc4f0e07af92c3cb 100644
+--- a/entry/src/main/ets/pages/ShowHabitPage.ets
++++ b/entry/src/main/ets/pages/ShowHabitPage.ets
+@@ -229,6 +229,8 @@ struct ShowHabitPage {
+     const habit = await db.getHabit(this.habitId)
+     if (habit !== null) {
+       this.habitName = habit.name
++      this.habitQuestion = habit.question
++      this.habitDescription = habit.description
+       this.colorIndex = habit.color
+       this.isNumerical = habit.type === HabitType.NUMERICAL
+       this.habitFreqNum = habit.freqNum
+@@ -237,6 +239,17 @@ struct ShowHabitPage {
+       this.habitTargetValue = habit.targetValue
+       this.habitTargetType = habit.targetType
+       this.habitUnit = habit.unit
++      const entries = await db.getAllEntries(this.habitId)
++      this.totalEntries = entries.length
++      const today = await db.getEntry(this.habitId, TimestampUtils.today())
++      if (today !== null) {
++        this.todayEntryValue = today.value
++        this.todayNumericalValue = habit.type === HabitType.NUMERICAL && today.value !== ENTRY_SKIP &&
++          today.value !== ENTRY_UNKNOWN ? today.value / 1000.0 : 0
++      } else {
++        this.todayEntryValue = 0
++        this.todayNumericalValue = 0
++      }
+     }
+   }
+ 

@@ -1,0 +1,256 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 65c693e..ab785bd 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -17,12 +17,14 @@ interface ChecklistItem {
+ }
+ 
+ PersistentStorage.persistProp('notally_checklist_store', '')
++PersistentStorage.persistProp('notally_search_notes_store', '')
+ 
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
+   @StorageLink('notally_checklist_store') checklistStore: string = ''
++  @StorageLink('notally_search_notes_store') searchNotesStore: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+@@ -56,6 +58,7 @@ struct Index {
+ 
+   aboutToAppear() {
+     this.applySeedMode()
++    this.restoreSearchNotes()
+     this.fixtureReady = true
+   }
+ 
+@@ -707,49 +710,47 @@ struct Index {
+       .padding({ left: 16, right: 16 })
+       .backgroundColor('#FFFFFF')
+ 
+-      Column() {
+-        if (this.searchQuery().length > 0) {
+-          if (this.searchResults().length > 0) {
+-            ForEach(this.searchResults(), (note: NoteCard) => {
+-              this.NoteCardView(note)
+-            }, (note: NoteCard) => note.id)
+-          } else {
+-            this.SearchEmptyStateImage()
+-          }
+-        } else {
++      if (this.searchQuery().length > 0 && this.searchResults().length > 0) {
++        Column() {
++          ForEach(this.searchResults(), (note: NoteCard) => {
++            this.NoteCardView(note)
++          }, (note: NoteCard) => note.id)
++        }
++        .layoutWeight(1)
++        .width('100%')
++        .padding({ left: 8, right: 8, top: 10, bottom: 40 })
++        .justifyContent(FlexAlign.Start)
++        .alignItems(HorizontalAlign.Center)
++      } else {
++        Column() {
+           this.SearchEmptyStateImage()
+         }
++        .layoutWeight(1)
++        .width('100%')
++        .padding({ left: 8, right: 8, top: 10, bottom: 40 })
++        .justifyContent(FlexAlign.Start)
++        .alignItems(HorizontalAlign.Center)
+       }
+-      .layoutWeight(1)
+-      .width('100%')
+-      .padding({ left: 8, right: 8, top: 10, bottom: 40 })
+-      .justifyContent(FlexAlign.Start)
+-      .alignItems(HorizontalAlign.Center)
+     }
+     .width('100%')
+     .height('100%')
+     .backgroundColor('#FAFAFA')
++    .key('search_page_' + this.searchScopeForState(this.phaseState))
+   }
+ 
+   @Builder
+   ScopeChip(title: string, targetState: string, selected: boolean) {
+-    Row() {
+-      Text(title)
+-        .fontSize(15)
+-        .fontColor(selected ? '#03A9F4' : '#222222')
+-    }
+-    .height(34)
+-    .padding({ left: 14, right: 14 })
+-    .margin({ right: 16 })
+-    .borderRadius(17)
+-    .border({ width: 1, color: selected ? '#03A9F4' : '#33000000' })
+-    .backgroundColor(selected ? '#E3F2FD' : '#FFFFFF')
+-    .alignItems(VerticalAlign.Center)
+-    .key(this.scopeKey(title))
+-    .onClick(() => {
+-      this.searchScope = title
+-      this.setState(targetState)
+-    })
++    Button(title)
++      .height(34)
++      .padding({ left: 14, right: 14 })
++      .margin({ right: 16 })
++      .fontSize(15)
++      .fontColor(selected ? '#03A9F4' : '#222222')
++      .borderRadius(17)
++      .border({ width: 1, color: selected ? '#03A9F4' : '#33000000' })
++      .backgroundColor(selected ? '#E3F2FD' : '#FFFFFF')
++      .key(this.scopeKey(title))
++      .onClick(() => this.selectSearchScope(title, targetState))
+   }
+ 
+   @Builder
+@@ -782,7 +783,7 @@ struct Index {
+         .height(48)
+         .justifyContent(FlexAlign.Center)
+         .key('editor_back_save')
+-        .onClick(() => this.closeEditorShell())
++        .onClick(() => this.saveEditor())
+         Blank().layoutWeight(1)
+         Row() {
+           Image($r('app.media.pin'))
+@@ -1463,10 +1464,7 @@ struct Index {
+     }
+     if (state.indexOf('after_text_save') >= 0 || state.indexOf('search') >= 0 || state.indexOf('before_action') >= 0 ||
+       state.indexOf('action_mode') >= 0 || state.indexOf('after_action') >= 0 || state.indexOf('after_list_save') >= 0) {
+-      this.notes = [
+-        this.makeListNote('groceries', 'Groceries', [this.makeItem('milk', false)], 'notes'),
+-        this.makeTextNote('alpha', 'Alpha', 'keyword', 'notes')
+-      ]
++      return
+     }
+     if (state.indexOf('archived_with_item') >= 0) {
+       this.notes = [this.makeTextNote('alpha', 'Alpha', 'keyword', 'archived')]
+@@ -1488,6 +1486,23 @@ struct Index {
+     return { text: text, checked: checked }
+   }
+ 
++  private persistSearchNotes() {
++    this.searchNotesStore = JSON.stringify(this.notes)
++    AppStorage.setOrCreate('notally_search_notes_store', this.searchNotesStore)
++    AppStorage.set('notally_search_notes_store', this.searchNotesStore)
++  }
++
++  private restoreSearchNotes() {
++    if (this.searchNotesStore.length === 0) {
++      return
++    }
++    try {
++      this.notes = JSON.parse(this.searchNotesStore) as NoteCard[]
++    } catch (error) {
++      this.searchNotesStore = ''
++    }
++  }
++
+   private setState(state: string) {
+     if (!this.fixtureReady) {
+       return
+@@ -1530,13 +1545,32 @@ struct Index {
+     const folder = this.currentFolder()
+     let rows: NoteCard[] = []
+     this.notes.forEach((note: NoteCard) => {
+-      if (note.folder === folder) {
++      const matchesQuery = !this.isSearch() || this.searchText.length === 0 || this.noteMatchesSearch(note, this.searchText)
++      if (!this.isSearch() && note.folder === folder && matchesQuery) {
+         rows = rows.concat([note])
+       }
+     })
+     return rows
+   }
+ 
++  private noteMatchesSearch(note: NoteCard, query: string): boolean {
++    const normalized = query.toLowerCase()
++    if (note.title.toLowerCase().indexOf(normalized) >= 0 || note.body.toLowerCase().indexOf(normalized) >= 0) {
++      return true
++    }
++    for (let i = 0; i < note.items.length; i++) {
++      if (note.items[i].text.toLowerCase().indexOf(normalized) >= 0) {
++        return true
++      }
++    }
++    for (let i = 0; i < note.labels.length; i++) {
++      if (note.labels[i].toLowerCase() === normalized) {
++        return true
++      }
++    }
++    return false
++  }
++
+   private titleSliderValue(): number {
+     return this.maxTitleLines
+   }
+@@ -1907,7 +1941,12 @@ struct Index {
+       this.upsertNote(this.makeListNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'groceries', title, items, 'notes'))
+       this.setState('page_0021_notes_after_list_save')
+     } else {
+-      this.upsertNote(this.makeTextNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'alpha', title, this.editorBodyDraft, 'notes'))
++      this.upsertNote(this.makeTextNote(
++        this.editingNoteId.length > 0 ? this.editingNoteId : 'text_' + title,
++        title,
++        this.editorBodyDraft,
++        'notes'))
++      this.persistSearchNotes()
+       this.setState('page_0016_notes_after_text_save')
+     }
+     this.editingNoteId = ''
+@@ -2181,8 +2220,20 @@ struct Index {
+     this.setState('page_0024_notes_after_search_back')
+   }
+ 
++  private selectSearchScope(title: string, targetState: string) {
++    this.searchScope = title
++    this.setState(targetState)
++  }
++
+   private searchResults(): NoteCard[] {
+-    return []
++    const folder = this.searchScopeForState(this.phaseState).toLowerCase()
++    let results: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      if (note.folder === folder && this.noteMatchesSearch(note, this.searchQuery())) {
++        results = results.concat([note])
++      }
++    })
++    return results
+   }
+ 
+   private findNote(id: string): NoteCard | undefined {
+@@ -2195,11 +2246,31 @@ struct Index {
+   }
+ 
+   private upsertNote(next: NoteCard) {
+-    return
++    let replaced = false
++    const updated: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      if (note.id === next.id) {
++        updated.push(next)
++        replaced = true
++      } else {
++        updated.push(note)
++      }
++    })
++    if (!replaced) {
++      updated.push(next)
++    }
++    this.notes = updated
+   }
+ 
+   private moveNote(id: string, folder: string) {
+-    return
++    const updated: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      updated.push(note.id === id
++        ? this.cloneNoteWith(note, folder, note.color, note.pinned, note.labels)
++        : note)
++    })
++    this.notes = updated
++    this.persistSearchNotes()
+   }
+ 
+   private copyNote(id: string) {

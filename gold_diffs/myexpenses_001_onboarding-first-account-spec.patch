@@ -1,0 +1,397 @@
+diff --git a/entry/src/main/ets/components/MyExpensesShell.ets b/entry/src/main/ets/components/MyExpensesShell.ets
+index 39fa701..fbcc104 100644
+--- a/entry/src/main/ets/components/MyExpensesShell.ets
++++ b/entry/src/main/ets/components/MyExpensesShell.ets
+@@ -46,6 +46,10 @@ const PANEL: string = '#FFFBFE';
+ const PEACH: string = '#FFE1CC';
+ const OUTLINE: string = '#7A726F';
+ 
++PersistentStorage.persistProp('onboardingComplete', false);
++PersistentStorage.persistProp('firstAccountName', 'Budget Book');
++PersistentStorage.persistProp('firstAccountBalance', '0.00');
++
+ @Component
+ export struct MyExpensesShell {
+   private store: MyExpensesStore = getMyExpensesStore();
+@@ -91,6 +95,8 @@ export struct MyExpensesShell {
+       this.store.resetToProfile(params.fixture, params.surface);
+     } else if (params.surface.length > 0) {
+       this.store.openSurface(params.surface);
++    } else {
++      this.store.restorePersistedOnboarding();
+     }
+     this.syncFromStore();
+   }
+@@ -134,15 +140,27 @@ export struct MyExpensesShell {
+       if (this.currentRoute === 'onboarding_preferences') {
+         BusinessOnboardingPreferences({
+           themeOptions: this.themeOptions,
++          initialTheme: this.store.selectedTheme,
++          initialFontSize: this.store.selectedFontSize,
++          onTheme: (value: string) => this.store.updateTheme(value),
++          onFontSize: (value: string) => this.store.updateFontSize(value),
+           onNext: () => this.dispatch(() => this.store.completeOnboardingStep())
+         });
+       } else if (this.currentRoute === 'privacy_backup') {
+-        BusinessPrivacyBackupPage({ onNext: () => this.dispatch(() => this.store.completeOnboardingStep()) });
++        BusinessPrivacyBackupPage({
++          initialAutoBackup: this.store.autoBackup,
++          onAutoBackup: (value: boolean) => this.store.updateAutoBackup(value),
++          onNext: () => this.dispatch(() => this.store.completeOnboardingStep())
++        });
+       } else if (this.currentRoute === 'first_account_setup') {
+         BusinessFirstAccountSetupPage({
+           currencies: this.currencies,
+           advancedFields: this.advancedAccountFields,
+           restoreUnavailableSummary: this.restoreUnavailableSummary,
++          initialName: this.store.accountDraftName,
++          initialBalance: this.store.accountDraftBalance,
++          onName: (value: string) => this.store.updateFirstAccountName(value),
++          onBalance: (value: string) => this.store.updateFirstAccountBalance(value),
+           onStart: () => this.dispatch(() => this.store.completeFirstAccountSetup())
+         });
+       } else if (this.currentRoute === 'account_create' || this.currentRoute === 'account_edit') {
+@@ -367,17 +385,39 @@ export struct MyExpensesShell {
+ @Component
+ struct BusinessOnboardingPreferences {
+   themeOptions: string[] = [];
++  initialTheme: string = 'System default';
++  initialFontSize: string = 'Normal';
++  onTheme: (value: string) => void = (value: string) => {};
++  onFontSize: (value: string) => void = (value: string) => {};
+   onNext: () => void = () => {};
++  @State selectedTheme: string = 'System default';
++  @State selectedFontSize: string = 'Normal';
++  @State themePickerOpen: boolean = false;
++
++  aboutToAppear() {
++    this.selectedTheme = this.initialTheme;
++    this.selectedFontSize = this.initialFontSize;
++  }
+ 
+   build() {
+     Column() {
+       SetupHeader({ title: 'My Expenses adapts to\nyour preference', active: 0 })
+       Column({ space: 14 }) {
+         Text('My Expenses adapts to your preference').fontSize(14).fontColor(SECONDARY).width('100%')
+-        Text('Theme').fontSize(18).fontColor(TEXT).width('100%')
+-        Text('System default').fontSize(16).fontColor(SECONDARY).width('100%')
++        Text('Theme').fontSize(18).fontColor(TEXT).width('100%').onClick(() => { this.themePickerOpen = !this.themePickerOpen; })
++        Text(this.selectedTheme).fontSize(16).fontColor(SECONDARY).width('100%').onClick(() => { this.themePickerOpen = !this.themePickerOpen; })
++        if (this.themePickerOpen) {
++          Row({ space: 8 }) {
++            ForEach(this.themeOptions, (option: string) => {
++              Text(option).fontSize(14).fontColor(option === this.selectedTheme ? Color.White : TEXT)
++                .padding({ left: 10, right: 10, top: 8, bottom: 8 })
++                .backgroundColor(option === this.selectedTheme ? BUTTON : PANEL).borderRadius(16)
++                .onClick(() => { this.selectedTheme = option; this.themePickerOpen = false; this.onTheme(option); })
++            }, (option: string) => option)
++          }
++        }
+         Text('Font size').fontSize(18).fontColor(TEXT).width('100%')
+-        FontSizeTrack()
++        FontSizeTrack({ selectedValue: this.selectedFontSize, onSelect: (value: string) => { this.selectedFontSize = value; this.onFontSize(value); } })
+         Row({ space: 12 }) {
+           CheckLabel({ label: 'Compact', checked: false })
+           CheckLabel({ label: 'Icons for categories', checked: true })
+@@ -397,6 +437,11 @@ struct BusinessOnboardingPreferences {
+ @Component
+ struct BusinessPrivacyBackupPage {
+   onNext: () => void = () => {};
++  initialAutoBackup: boolean = false;
++  onAutoBackup: (value: boolean) => void = (value: boolean) => {};
++  @State autoBackup: boolean = false;
++
++  aboutToAppear() { this.autoBackup = this.initialAutoBackup; }
+ 
+   build() {
+     Column() {
+@@ -411,13 +456,14 @@ struct BusinessPrivacyBackupPage {
+         Text('Auto-backup').fontSize(18).fontColor(TEXT).width('100%')
+         Text('daily backup time').fontSize(16).fontColor(SECONDARY).width('100%')
+         Row() {
+-          Text('Disabled')
++          Text(this.autoBackup ? 'Enabled' : 'Disabled')
+             .fontSize(16)
+             .fontColor(SECONDARY)
+           Blank()
+-          MaterialOffSwitch({ isOn: false })
++          MaterialOffSwitch({ isOn: this.autoBackup })
+         }
+         .width('100%')
++        .onClick(() => { this.autoBackup = !this.autoBackup; this.onAutoBackup(this.autoBackup); })
+       }
+       .layoutWeight(1)
+       .padding({ left: 40, right: 40, top: 34 })
+@@ -435,20 +481,28 @@ struct BusinessFirstAccountSetupPage {
+   advancedFields: string[] = [];
+   restoreUnavailableSummary: string = '';
+   onStart: () => void = () => {};
++  initialName: string = 'Budget Book';
++  initialBalance: string = '0.00';
++  onName: (value: string) => void = (value: string) => {};
++  onBalance: (value: string) => void = (value: string) => {};
++  @State restoreMessage: string = '';
+ 
+   build() {
+     Column() {
+       SetupHeader({ title: 'Let\'s set up your\nfirst account', active: 2 })
+       Column({ space: 14 }) {
+         Text('Let\'s set up your first account').fontSize(14).fontColor(SECONDARY).width('100%')
+-        OutlinedTextField({ label: 'Label', value: 'Budget Book' })
+-        IncomeAmountRow({ amount: '0' })
++        OutlinedTextField({ label: 'Label', value: this.initialName, onValueChange: this.onName })
++        IncomeAmountRow({ amount: this.initialBalance, onValueChange: this.onBalance })
+         SelectLine({ label: 'Currency', value: 'US Dollar' })
+         Text('More options')
+           .fontSize(15)
+           .fontColor(BUTTON)
+           .width('100%')
+           .textAlign(TextAlign.End)
++        if (this.restoreMessage.length > 0) {
++          Text(this.restoreMessage).fontSize(14).fontColor(SECONDARY).width('100%')
++        }
+       }
+       .layoutWeight(1)
+       .padding({ left: 40, right: 40, top: 26 })
+@@ -459,6 +513,7 @@ struct BusinessFirstAccountSetupPage {
+         primaryFilled: true,
+         rightText: 'Get started',
+         leftIcon: $r('app.media.settings_backup_restore'),
++        onLeft: () => { this.restoreMessage = this.restoreUnavailableSummary.length > 0 ? this.restoreUnavailableSummary : 'Restore unavailable on this device'; },
+         onNext: this.onStart
+       })
+     }
+@@ -1682,64 +1737,74 @@ struct CheckLabel {
+ 
+ @Component
+ struct FontSizeTrack {
++  selectedValue: string = 'Normal';
++  onSelect: (value: string) => void = (value: string) => {};
+   @State selectedStop: number = 1;
+ 
++  aboutToAppear() {
++    this.selectedStop = this.selectedValue === 'Small' ? 0 : (this.selectedValue === 'Large' ? 2 : (this.selectedValue === 'Extra large' ? 3 : 1));
++  }
++
+   build() {
+     Column() {
+       Stack({ alignContent: Alignment.Center }) {
+-        Row() {}
+-          .height(2)
+-          .width('86%')
+-          .backgroundColor('#C9C8D2')
+-          .borderRadius(1)
+-        Row() {
+-          Circle()
+-            .width(this.selectedStop === 0 ? 18 : 6)
+-            .height(this.selectedStop === 0 ? 18 : 6)
+-            .fill(this.selectedStop === 0 ? '#727584' : '#575965')
+-            .onClick(() => {
+-              this.selectedStop = 0;
+-            })
+-          Blank().layoutWeight(1)
+-          Circle()
+-            .width(this.selectedStop === 1 ? 18 : 6)
+-            .height(this.selectedStop === 1 ? 18 : 6)
+-            .fill(this.selectedStop === 1 ? '#727584' : '#575965')
+-            .onClick(() => {
+-              this.selectedStop = 1;
+-            })
+-          Blank().layoutWeight(1)
+-          Circle()
+-            .width(this.selectedStop === 2 ? 18 : 6)
+-            .height(this.selectedStop === 2 ? 18 : 6)
+-            .fill(this.selectedStop === 2 ? '#727584' : '#575965')
+-            .onClick(() => {
+-              this.selectedStop = 2;
+-            })
+-          Blank().layoutWeight(1)
+-          Circle()
+-            .width(this.selectedStop === 3 ? 18 : 6)
+-            .height(this.selectedStop === 3 ? 18 : 6)
+-            .fill(this.selectedStop === 3 ? '#727584' : '#575965')
+-            .onClick(() => {
+-              this.selectedStop = 3;
+-            })
+-        }
+-        .width('100%')
+-        .padding({ left: 16, right: 16 })
+-        .alignItems(VerticalAlign.Center)
++      Row() {}
++        .height(2)
++        .width('86%')
++        .backgroundColor('#C9C8D2')
++        .borderRadius(1)
++      Row() {
++        Circle()
++          .width(this.selectedStop === 0 ? 18 : 6)
++          .height(this.selectedStop === 0 ? 18 : 6)
++          .fill(this.selectedStop === 0 ? '#727584' : '#575965')
++          .onClick(() => {
++            this.selectedStop = 0;
++            this.onSelect('Small');
++          })
++        Blank().layoutWeight(1)
++        Circle()
++          .width(this.selectedStop === 1 ? 18 : 6)
++          .height(this.selectedStop === 1 ? 18 : 6)
++          .fill(this.selectedStop === 1 ? '#727584' : '#575965')
++          .onClick(() => {
++            this.selectedStop = 1;
++            this.onSelect('Normal');
++          })
++        Blank().layoutWeight(1)
++        Circle()
++          .width(this.selectedStop === 2 ? 18 : 6)
++          .height(this.selectedStop === 2 ? 18 : 6)
++          .fill(this.selectedStop === 2 ? '#727584' : '#575965')
++          .onClick(() => {
++            this.selectedStop = 2;
++            this.onSelect('Large');
++          })
++        Blank().layoutWeight(1)
++        Circle()
++          .width(this.selectedStop === 3 ? 18 : 6)
++          .height(this.selectedStop === 3 ? 18 : 6)
++          .fill(this.selectedStop === 3 ? '#727584' : '#575965')
++          .onClick(() => {
++            this.selectedStop = 3;
++            this.onSelect('Extra large');
++          })
++      }
++      .width('100%')
++      .padding({ left: 16, right: 16 })
++      .alignItems(VerticalAlign.Center)
+       }
+       .height(30)
+       .width('100%')
+       Row() {
+         Text('Small').fontSize(12).fontColor(this.selectedStop === 0 ? BUTTON : SECONDARY).layoutWeight(1)
+-          .onClick(() => {})
++          .onClick(() => { this.selectedStop = 0; this.onSelect('Small'); })
+         Text('Normal').fontSize(12).fontColor(this.selectedStop === 1 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.Center)
+-          .onClick(() => {})
++          .onClick(() => { this.selectedStop = 1; this.onSelect('Normal'); })
+         Text('Large').fontSize(12).fontColor(this.selectedStop === 2 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.Center)
+-          .onClick(() => {})
++          .onClick(() => { this.selectedStop = 2; this.onSelect('Large'); })
+         Text('Extra large').fontSize(12).fontColor(this.selectedStop === 3 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.End)
+-          .onClick(() => {})
++          .onClick(() => { this.selectedStop = 3; this.onSelect('Extra large'); })
+       }
+       .width('100%')
+     }
+@@ -1779,6 +1844,7 @@ struct OutlinedTextField {
+   label: string = '';
+   value: string = '';
+   @State fieldValue: string = '';
++  onValueChange: (value: string) => void = (value: string) => {};
+ 
+   aboutToAppear() {
+     this.fieldValue = this.value;
+@@ -1796,6 +1862,7 @@ struct OutlinedTextField {
+           .layoutWeight(1)
+           .onChange((value: string) => {
+             this.fieldValue = value;
++            this.onValueChange(value);
+           })
+       }
+       .height(58)
+@@ -1821,6 +1888,7 @@ struct IncomeAmountRow {
+   amount: string = '0';
+   @State amountValue: string = '0';
+   @State isIncome: boolean = true;
++  onValueChange: (value: string) => void = (value: string) => {};
+ 
+   aboutToAppear() {
+     this.amountValue = this.amount;
+@@ -1856,6 +1924,7 @@ struct IncomeAmountRow {
+           .layoutWeight(1)
+           .onChange((value: string) => {
+             this.amountValue = value;
++            this.onValueChange(this.isIncome ? value : `-${value}`);
+           })
+       }
+       .height(48)
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index fa43c08..fd9780b 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -74,6 +74,22 @@ export class MyExpensesStore {
+   sortField: string = '';
+   sortDirection: string = '';
+   selectedBusinessLabel: string = '';
++  selectedTheme: string = 'System default';
++  selectedFontSize: string = 'Normal';
++  autoBackup: boolean = false;
++  accountDraftName: string = 'Budget Book';
++  accountDraftBalance: string = '0.00';
++
++  restorePersistedOnboarding(): void {
++    const completed = AppStorage.get<boolean>('onboardingComplete');
++    if (completed === true) {
++      const name = AppStorage.get<string>('firstAccountName') || 'Budget Book';
++      const balance = AppStorage.get<string>('firstAccountBalance') || '0.00';
++      this.accounts = [{ name: name, currency: 'USD', balance: balance }];
++      this.activeAccountName = name;
++      this.route = 'home';
++    }
++  }
+ 
+   resetToProfile(name: string, requestedSurface: string = ''): void {
+     this.profileName = this.normalizeProfile(name);
+@@ -101,6 +117,11 @@ export class MyExpensesStore {
+     this.sortField = '';
+     this.sortDirection = '';
+     this.selectedBusinessLabel = '';
++    this.selectedTheme = 'System default';
++    this.selectedFontSize = 'Normal';
++    this.autoBackup = false;
++    this.accountDraftName = 'Budget Book';
++    this.accountDraftBalance = '0.00';
+     if (this.profileName === 'onboarding_preferences') {
+       this.accounts = [];
+       this.themeOptions = ['System default', 'Light', 'Dark'];
+@@ -209,14 +230,37 @@ export class MyExpensesStore {
+   }
+ 
+   completeFirstAccountSetup(): void {
+-    if (this.accounts.length === 0) {
+-      this.accounts = [DEFAULT_ACCOUNT];
+-    }
+-    this.activeAccountName = 'Budget Book';
++    const name = this.accountDraftName.trim().length > 0 ? this.accountDraftName.trim() : 'Budget Book';
++    const balance = this.accountDraftBalance.trim().length > 0 ? this.accountDraftBalance.trim() : '0.00';
++    this.accounts = [{ name: name, currency: 'USD', balance: balance }];
++    this.activeAccountName = name;
++    AppStorage.setOrCreate('firstAccountName', name);
++    AppStorage.setOrCreate('firstAccountBalance', balance);
++    AppStorage.setOrCreate('onboardingComplete', true);
+     this.route = 'home';
+     this.signalLabels = [];
+   }
+ 
++  updateTheme(value: string): void {
++    this.selectedTheme = value;
++  }
++
++  updateFontSize(value: string): void {
++    this.selectedFontSize = value;
++  }
++
++  updateAutoBackup(value: boolean): void {
++    this.autoBackup = value;
++  }
++
++  updateFirstAccountName(value: string): void {
++    this.accountDraftName = value;
++  }
++
++  updateFirstAccountBalance(value: string): void {
++    this.accountDraftBalance = value;
++  }
++
+   openMoreSheet(): void {
+     this.route = 'more_sheet';
+     this.signalLabels = [];

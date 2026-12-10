@@ -1,0 +1,8 @@
+* text=auto eol=lf
+gold_diffs/*.patch -text
+a2h/ui_shell_contracts/*.json -text
+*.hap binary
+*.png binary
+*.jpg binary
+*.gz binary
+*.zip binary

@@ -1,0 +1,172 @@
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158be07f21a47b92e6c328382c0fb27293dac..1e5ebcb766b2753e9428cd99fd2bfd8a7bd45bad 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -6,6 +6,7 @@
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
++import { preferences } from '@kit.ArkData'
+ 
+ // Entry record type
+ export interface EntryRecord {
+@@ -89,11 +90,20 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private detailPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+-    // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.detailPrefs = await preferences.getPreferences(context, 'uhabits_011_detail')
++    const storedHabits = await this.detailPrefs.get('habits', '') as string
++    const storedEntries = await this.detailPrefs.get('entries', '') as string
++    if (storedHabits.length > 0) {
++      this.habits = JSON.parse(storedHabits) as HabitData[]
++    }
++    if (storedEntries.length > 0) {
++      this.entries = JSON.parse(storedEntries) as EntryRecord[]
++    }
+     this.resetIds()
+   }
+ 
+@@ -138,7 +148,13 @@ export class HabitDatabase {
+       }
+       return 0
+     }
+-    // @feature:SPEC-DB — Pretend to update but don't persist changes
++    for (let i = 0; i < this.habits.length; i++) {
++      if (this.habits[i].id === habit.id) {
++        this.habits[i] = JSON.parse(JSON.stringify(habit)) as HabitData
++        await this.persistDetailState()
++        return 1
++      }
++    }
+     return 0
+   }
+ 
+@@ -264,7 +280,18 @@ export class HabitDatabase {
+       this.refreshHabitTodayValue(habitId, timestamp, value)
+       return
+     }
+-    // @feature:SPEC-DB — Pretend to write but don't persist
++    for (const entry of this.entries) {
++      if (entry.habitId === habitId && entry.timestamp === timestamp) {
++        entry.value = value
++        entry.notes = notes
++        this.refreshHabitTodayValue(habitId, timestamp, value)
++        await this.persistDetailState()
++        return
++      }
++    }
++    this.entries.push({ id: this.nextEntryId++, habitId, timestamp, value, notes })
++    this.refreshHabitTodayValue(habitId, timestamp, value)
++    await this.persistDetailState()
+   }
+ 
+   async getEntries(habitId: number, fromTimestamp: number, toTimestamp: number): Promise<EntryRecord[]> {
+@@ -339,6 +366,15 @@ export class HabitDatabase {
+     }
+   }
+ 
++  private async persistDetailState(): Promise<void> {
++    if (this.detailPrefs === null) {
++      return
++    }
++    await this.detailPrefs.put('habits', JSON.stringify(this.habits))
++    await this.detailPrefs.put('entries', JSON.stringify(this.entries))
++    await this.detailPrefs.flush()
++  }
++
+   private resetIds(): void {
+     let maxHabitId = 0
+     for (const habit of this.habits) {
+diff --git a/entry/src/main/ets/model/StreakCalculator.ets b/entry/src/main/ets/model/StreakCalculator.ets
+index c7d725dedcf7699ae17c89db38568224907a051a..810737d5600fea90caabf9e5e6357b254d6c82a4 100644
+--- a/entry/src/main/ets/model/StreakCalculator.ets
++++ b/entry/src/main/ets/model/StreakCalculator.ets
+@@ -67,9 +67,8 @@ export class StreakCalculator {
+ 
+     for (let i = 1; i < qualifyingDates.length; i++) {
+       const current = qualifyingDates[i]
+-      if (current === begin - 1) {
+-        // Consecutive day - extend streak backwards
+-        begin = current
++      if (current === end + 1) {
++        end = current
+       } else {
+         // Gap - save current streak and start new one
+         streaks.push({
+diff --git a/entry/src/main/ets/pages/ShowHabitPage.ets b/entry/src/main/ets/pages/ShowHabitPage.ets
+index 1220e6a93cd3fc028fd46e7b85eb8a620831e0c3..2349c76066bd89b2d6e3830285741246bb151cb7 100644
+--- a/entry/src/main/ets/pages/ShowHabitPage.ets
++++ b/entry/src/main/ets/pages/ShowHabitPage.ets
+@@ -24,6 +24,8 @@ struct HistoryEditorDialog {
+   onEntriesChanged?: () => void
+ 
+   async aboutToAppear(): Promise<void> {
++    this.habitId = AppStorage.get<number>('history_editor_habit_id') || 0
++    this.isNumerical = AppStorage.get<boolean>('history_editor_is_numerical') || false
+     const today = TimestampUtils.today()
+     this.currentMonth = today
+     await this.loadEntries()
+@@ -197,8 +199,8 @@ struct ShowHabitPage {
+ 
+   private historyEditorController: CustomDialogController = new CustomDialogController({
+     builder: HistoryEditorDialog({
+-      habitId: this.habitId,
+-      isNumerical: this.isNumerical,
++      habitId: AppStorage.get<number>('history_editor_habit_id') || 0,
++      isNumerical: AppStorage.get<boolean>('history_editor_is_numerical') || false,
+       onEntriesChanged: () => {
+         this.loadHabitData()
+       }
+@@ -231,12 +233,37 @@ struct ShowHabitPage {
+       this.habitName = habit.name
+       this.colorIndex = habit.color
+       this.isNumerical = habit.type === HabitType.NUMERICAL
++      this.habitQuestion = habit.question
++      this.habitDescription = habit.description
+       this.habitFreqNum = habit.freqNum
+       this.habitFreqDen = habit.freqDen
+       this.habitArchived = habit.archived
+       this.habitTargetValue = habit.targetValue
+       this.habitTargetType = habit.targetType
+       this.habitUnit = habit.unit
++      const allEntries = await db.getAllEntries(this.habitId)
++      const pairs = allEntries.map((entry: EntryRecord): EntryValuePair => ({
++        timestamp: entry.timestamp,
++        value: entry.value
++      }))
++      const streakPairs = allEntries.map((entry: EntryRecord): StreakEntryValuePair => ({
++        timestamp: entry.timestamp,
++        value: entry.value
++      }))
++      this.totalEntries = allEntries.filter((entry: EntryRecord) => entry.value > 0).length
++      this.scorePercentage = ScoreCalculator.getTodayScorePercentage(
++        pairs, habit.freqNum, habit.freqDen, this.isNumerical, habit.targetType, habit.targetValue
++      )
++      this.streaks = StreakCalculator.recompute(
++        streakPairs, this.isNumerical, habit.targetValue, habit.targetType
++      )
++      this.bestStreak = StreakCalculator.getBestStreak(
++        streakPairs, this.isNumerical, habit.targetValue, habit.targetType
++      )
++      this.currentStreak = StreakCalculator.getCurrentStreak(
++        streakPairs, this.isNumerical, habit.targetValue, habit.targetType, TimestampUtils.today()
++      )
++      this.todayNumericalValue = habit.todayNumericalValue
+     }
+   }
+ 
+@@ -642,6 +669,8 @@ struct ShowHabitPage {
+             }
+             .padding({ top: 8, bottom: 4 })
+             .onClick(() => {
++              AppStorage.setOrCreate('history_editor_habit_id', this.habitId)
++              AppStorage.setOrCreate('history_editor_is_numerical', this.isNumerical)
+               this.historyEditorController.open()
+             })
+           }

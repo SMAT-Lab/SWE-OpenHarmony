@@ -1,0 +1,325 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483aed27bcf56b6dec63f4b4ab9813af3ab61..209d6b6615662594326aa823cacf38f033872f41 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -2,6 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
+ import { hilog } from '@kit.PerformanceAnalysisKit';
+ import { window } from '@kit.ArkUI';
+ import { AppState } from '../state/AppState';
++import { preferences } from '@kit.ArkData';
+ 
+ const DOMAIN = 0x0000;
+ 
+@@ -13,13 +14,26 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+     }
+-    this.applyState(want);
++    preferences.getPreferences(this.context, 'quillpad_local').then((store: preferences.Preferences) => {
++      const state = AppState.getInstance();
++      state.hydrateLocalPrefs(
++        store.getSync('colorScheme', 'Blue') as string,
++        store.getSync('syncProvider', 'Disabled') as string,
++        store.getSync('newNotesSyncable', 'Yes') as string,
++        store.getSync('syncCredentialsConfigured', true) as boolean,
++        (name: string, value: string | boolean): void => {
++          store.putSync(name, value);
++          store.flush();
++        });
++      this.applyState(want);
++    });
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+   }
+ 
+-  // Applies optional public route and preference launch parameters.
+-  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+-    this.applyState(want);
++  // A natural foreground relaunch must preserve local preferences. Only a new
++  // ability process initializes the deterministic fixture.
++  onNewWant(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
++    AppState.getInstance().go('main_grid_default');
+   }
+ 
+   private applyState(want: Want): void {
+diff --git a/entry/src/main/ets/pages_feature/SettingsPage.ets b/entry/src/main/ets/pages_feature/SettingsPage.ets
+index d1e0fd0d28615c195cedce08f2960d432692f8b5..21cc221f847156ef22914a1364863d847f5d1b3a 100644
+--- a/entry/src/main/ets/pages_feature/SettingsPage.ets
++++ b/entry/src/main/ets/pages_feature/SettingsPage.ets
+@@ -25,6 +25,7 @@ export struct SettingsPage {
+   private scroller: Scroller = new Scroller();
+ 
+   @StorageLink('qp_prefs') prefsSig: string = '';
++  @StorageLink('qp_color_scheme_persist') colorScheme: string = 'Blue';
+ 
+   private onStateChange(): void {
+     this.applyStateScroll();
+@@ -45,7 +46,7 @@ export struct SettingsPage {
+         icon: $r('app.media.ic_dark_mode'), route: 'settings_theme_choice', key: 'theme_mode' },
+       { title: 'Dark theme mode', subtitle: p.darkThemeMode === 'black' ? 'Black' : 'Standard',
+         icon: $r('app.media.ic_dark_mode_variant'), route: 'settings_dark_theme_choice', key: 'dark_theme' },
+-      { title: 'Color scheme', subtitle: p.colorScheme, icon: $r('app.media.ic_color'),
++      { title: 'Color scheme', subtitle: this.colorScheme, icon: $r('app.media.ic_color'),
+         route: 'settings_color_scheme', key: 'color_scheme' },
+       { header: 'View', key: 'h_view' },
+       { header: 'Notebook', key: 'h_notebook' },
+@@ -328,8 +329,10 @@ export struct SettingsPage {
+         }
+         .key('settings_choice_' + c.label)
+         .width('100%').height(56).alignItems(VerticalAlign.Center)
+-        // Picker choices are inert UI-shell affordances: close only.
+-        .onClick(() => this.go('settings_main_top'))
++        .onClick(() => {
++          onPick(c.label);
++          this.go('settings_main_top');
++        })
+       }, (c: ChoiceItem) => c.label)
+     }
+     .width('100%')
+@@ -378,7 +381,7 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_color_scheme') {
+         DialogCard({ title: 'Color scheme', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.colorChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.colorChoices(), (label: string) => this.app().setPref('colorScheme', label)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_layout_choice') {
+diff --git a/entry/src/main/ets/pages_feature/SyncPage.ets b/entry/src/main/ets/pages_feature/SyncPage.ets
+index c7fb1109e981b3c5b3a934a63facf3c6e130546e..33fff57756ae06aec8a2dc632c521060517056c6 100644
+--- a/entry/src/main/ets/pages_feature/SyncPage.ets
++++ b/entry/src/main/ets/pages_feature/SyncPage.ets
+@@ -15,16 +15,18 @@ export struct SyncPage {
+   go: (route: string) => void = () => {};
+ 
+   @StorageLink('qp_prefs') prefsSig: string = '';
++  @StorageLink('qp_sync_provider_persist') syncProvider: string = 'Disabled';
++  @StorageLink('qp_new_notes_syncable_persist') newNotesSyncable: string = 'Yes';
++  @StorageLink('qp_sync_credentials_persist') syncCredentialsConfigured: boolean = true;
+ 
+   private app(): AppState { return AppState.getInstance(); }
+   private prefs(): Prefs { return this.app().prefs; }
+ 
+   private options(): SyncOption[] {
+-    const p = this.prefs();
+     return [
+-      { label: 'Disabled', selected: p.syncProvider === 'Disabled' },
+-      { label: 'Nextcloud', selected: p.syncProvider === 'Nextcloud' },
+-      { label: 'File Storage', selected: p.syncProvider === 'File Storage' },
++      { label: 'Disabled', selected: this.syncProvider === 'Disabled' },
++      { label: 'Nextcloud', selected: this.syncProvider === 'Nextcloud' },
++      { label: 'File Storage', selected: this.syncProvider === 'File Storage' },
+     ];
+   }
+ 
+@@ -46,7 +48,7 @@ export struct SyncPage {
+           Text('Syncing service')
+             .fontSize(16).fontColor(Style.textPrimary)
+             .width('100%')
+-          Text(this.prefs().syncProvider)
++          Text(this.syncProvider)
+             .fontSize(14).fontColor(Style.textSecondary)
+             .width('100%')
+             .margin({ top: 2 })
+@@ -66,25 +68,25 @@ export struct SyncPage {
+         Column() {
+           Text('New notes syncable by default')
+             .fontSize(16).fontColor(Style.textPrimary).width('100%')
+-          Text('Currently: ' + this.prefs().newNotesSyncable)
++          Text('Currently: ' + this.newNotesSyncable)
+             .fontSize(14).fontColor(Style.textSecondary).width('100%').margin({ top: 2 })
+         }
+         .layoutWeight(1).alignItems(HorizontalAlign.Start)
+-        Text(this.prefs().newNotesSyncable === 'Yes' ? 'Yes' : 'No')
++        Text(this.newNotesSyncable === 'Yes' ? 'Yes' : 'No')
+           .fontSize(14).fontColor(Style.accent).fontWeight(FontWeight.Medium)
+       }
+       .width('100%').height(64).padding({ left: 16, right: 16 })
+       .alignItems(VerticalAlign.Center)
+       .key('sync_new_notes_row')
+       .onClick(() => {
+-        this.app().setPref('newNotesSyncable', this.prefs().newNotesSyncable === 'Yes' ? 'No' : 'Yes');
++        this.app().setPref('newNotesSyncable', this.newNotesSyncable === 'Yes' ? 'No' : 'Yes');
+       })
+ 
+       Row() {
+         Column() {
+           Text('Stored credentials')
+             .fontSize(16).fontColor(Style.textPrimary).width('100%')
+-          Text(this.prefs().syncCredentialsConfigured ? 'Configured' : 'Not configured')
++          Text(this.syncCredentialsConfigured ? 'Configured' : 'Not configured')
+             .fontSize(14).fontColor(Style.textSecondary).width('100%').margin({ top: 2 })
+         }
+         .layoutWeight(1).alignItems(HorizontalAlign.Start)
+@@ -95,8 +97,7 @@ export struct SyncPage {
+       .alignItems(VerticalAlign.Center)
+       .key('sync_clear_creds_row')
+       .onClick(() => {
+-        this.app().prefs.syncCredentialsConfigured = false;
+-        this.app().bumpVersion();
++        this.app().clearSyncCredentials();
+         this.notify('Credentials cleared');
+       })
+     }
+@@ -132,11 +133,13 @@ export struct SyncPage {
+             .fontColor(Style.textSecondary)
+             .layoutWeight(1)
+         }
++        .key('sync_choice_' + opt.label)
+         .width('100%')
+         .height(56)
+         .alignItems(VerticalAlign.Center)
+         .onClick(() => {
+           this.app().setPref('syncProvider', opt.label);
++          this.go('sync_main');
+         })
+       }, (opt: SyncOption) => opt.label + '_' + this.prefsSig)
+     }
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae86bc6bcb4f22395a8296979e52732de077..b8b83c12b4d16ae55afdef6976ab75b9de63be9c 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -130,6 +130,10 @@ const VERSION_KEY = 'qp_notes_version';
+ const NOTEBOOKS_KEY = 'qp_notebooks';
+ const TAGS_KEY = 'qp_tags';
+ const PREFS_KEY = 'qp_prefs';
++const COLOR_SCHEME_PERSIST_KEY = 'qp_color_scheme_persist';
++const SYNC_PROVIDER_PERSIST_KEY = 'qp_sync_provider_persist';
++const NEW_NOTES_SYNCABLE_PERSIST_KEY = 'qp_new_notes_syncable_persist';
++const SYNC_CREDENTIALS_PERSIST_KEY = 'qp_sync_credentials_persist';
+ const TOAST_KEY = 'qp_toast';
+ const ROUTE_KEY = 'qp_route';
+ const SELECTED_KEY = 'qp_selected';
+@@ -156,6 +160,9 @@ export class AppState {
+   notebookFilter: string = '';        // '' = All Notes, '__none__' = no-notebook pseudo
+   tagAssignmentNoteId: number = -1;
+   nextId: number = 100;
++  private initialized: boolean = false;
++  private localPrefsHydrated: boolean = false;
++  private persistLocal: (name: string, value: string | boolean) => void = () => {};
+ 
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
+@@ -171,12 +178,54 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
++  hydrateLocalPrefs(color: string, provider: string, syncable: string, credentials: boolean,
++    persist: (name: string, value: string | boolean) => void): void {
++    this.prefs.colorScheme = color as ColorScheme;
++    this.prefs.syncProvider = provider as SyncProvider;
++    this.prefs.newNotesSyncable = syncable as YesNo;
++    this.prefs.syncCredentialsConfigured = credentials;
++    this.persistLocal = persist;
++    this.localPrefsHydrated = true;
++  }
++
+   init(wantParams: Record<string, Object> | null): void {
+-    this.applySeed();
++    if (!this.initialized) {
++      const color: ColorScheme = this.prefs.colorScheme;
++      const provider: SyncProvider = this.prefs.syncProvider;
++      const syncable: YesNo = this.prefs.newNotesSyncable;
++      const credentials: boolean = this.prefs.syncCredentialsConfigured;
++      this.applySeed();
++      if (this.localPrefsHydrated) {
++        this.prefs.colorScheme = color;
++        this.prefs.syncProvider = provider;
++        this.prefs.newNotesSyncable = syncable;
++        this.prefs.syncCredentialsConfigured = credentials;
++      }
++      this.restoreLocalPrefs();
++      this.initialized = true;
++    } else {
++      this.route = { name: 'main_grid_default', param: '' };
++      this.routeOriginStack = [];
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+ 
++  private restoreLocalPrefs(): void {
++    PersistentStorage.persistProp<string>(COLOR_SCHEME_PERSIST_KEY, ColorScheme.Blue);
++    PersistentStorage.persistProp<string>(SYNC_PROVIDER_PERSIST_KEY, SyncProvider.Disabled);
++    PersistentStorage.persistProp<string>(NEW_NOTES_SYNCABLE_PERSIST_KEY, YesNo.Yes);
++    PersistentStorage.persistProp<boolean>(SYNC_CREDENTIALS_PERSIST_KEY, true);
++    const color: string | undefined = AppStorage.get<string>(COLOR_SCHEME_PERSIST_KEY);
++    const provider: string | undefined = AppStorage.get<string>(SYNC_PROVIDER_PERSIST_KEY);
++    const syncable: string | undefined = AppStorage.get<string>(NEW_NOTES_SYNCABLE_PERSIST_KEY);
++    const credentials: boolean | undefined = AppStorage.get<boolean>(SYNC_CREDENTIALS_PERSIST_KEY);
++    if (color !== undefined) this.prefs.colorScheme = color as ColorScheme;
++    if (provider !== undefined) this.prefs.syncProvider = provider as SyncProvider;
++    if (syncable !== undefined) this.prefs.newNotesSyncable = syncable as YesNo;
++    if (credentials !== undefined) this.prefs.syncCredentialsConfigured = credentials;
++  }
++
+   applySeed(): void {
+     this.notes = NOTES.map(cloneNote)
+       .concat(ARCHIVED_NOTES.map(cloneNote))
+@@ -246,21 +295,34 @@ export class AppState {
+ 
+   bumpVersion(): void {
+     AppStorage.setOrCreate<number>(NOTEBOOKS_KEY, this.notebooks.length);
++    AppStorage.set<number>(NOTEBOOKS_KEY, this.notebooks.length);
+     AppStorage.setOrCreate<number>(TAGS_KEY, this.tags.length);
++    AppStorage.set<number>(TAGS_KEY, this.tags.length);
+     AppStorage.setOrCreate<string>(PREFS_KEY, this.prefsSignature());
++    AppStorage.set<string>(PREFS_KEY, this.prefsSignature());
+     AppStorage.setOrCreate<string>(TOAST_KEY, this.toast);
++    AppStorage.set<string>(TOAST_KEY, this.toast);
+     AppStorage.setOrCreate<string>(ROUTE_KEY, this.route.name + ':' + this.route.param);
++    AppStorage.set<string>(ROUTE_KEY, this.route.name + ':' + this.route.param);
+     AppStorage.setOrCreate<number>(SELECTED_KEY, this.selectedIds.length);
++    AppStorage.set<number>(SELECTED_KEY, this.selectedIds.length);
+     AppStorage.setOrCreate<string>(SEARCH_KEY, this.searchQuery);
++    AppStorage.set<string>(SEARCH_KEY, this.searchQuery);
+     AppStorage.setOrCreate<boolean>(SHOW_HIDDEN_KEY, this.showHidden);
++    AppStorage.set<boolean>(SHOW_HIDDEN_KEY, this.showHidden);
+     AppStorage.setOrCreate<string>(NOTEBOOK_FILTER_KEY, this.notebookFilter);
++    AppStorage.set<string>(NOTEBOOK_FILTER_KEY, this.notebookFilter);
+     AppStorage.setOrCreate<number>(TAG_ASSIGN_KEY, this.tagAssignmentNoteId);
++    AppStorage.set<number>(TAG_ASSIGN_KEY, this.tagAssignmentNoteId);
+     AppStorage.setOrCreate<string>(SEARCH_INIT_KEY, this.searchInitialQuery);
++    AppStorage.set<string>(SEARCH_INIT_KEY, this.searchInitialQuery);
+     AppStorage.setOrCreate<number>(NEXT_ID_KEY, this.nextId);
++    AppStorage.set<number>(NEXT_ID_KEY, this.nextId);
+     // Bump the global version last so any @StorageLink('qp_notes_version')
+     // observer reads a consistent snapshot.
+     const newVersion: number = this.currentVersion() + 1;
+     AppStorage.setOrCreate<number>(VERSION_KEY, newVersion);
++    AppStorage.set<number>(VERSION_KEY, newVersion);
+   }
+ 
+   currentVersion(): number {
+@@ -286,7 +348,31 @@ export class AppState {
+   // Mutations
+   // ---------------------------------------------------------------
+   setPref(name: string, value: string, publish: boolean = true): void {
+-    this.refreshAfterAction();
++    if (name === 'colorScheme') {
++      this.prefs.colorScheme = value as ColorScheme;
++      AppStorage.setOrCreate<string>(COLOR_SCHEME_PERSIST_KEY, value);
++      AppStorage.set<string>(COLOR_SCHEME_PERSIST_KEY, value);
++      this.persistLocal('colorScheme', value);
++    } else if (name === 'syncProvider') {
++      this.prefs.syncProvider = value as SyncProvider;
++      AppStorage.setOrCreate<string>(SYNC_PROVIDER_PERSIST_KEY, value);
++      AppStorage.set<string>(SYNC_PROVIDER_PERSIST_KEY, value);
++      this.persistLocal('syncProvider', value);
++    } else if (name === 'newNotesSyncable') {
++      this.prefs.newNotesSyncable = value as YesNo;
++      AppStorage.setOrCreate<string>(NEW_NOTES_SYNCABLE_PERSIST_KEY, value);
++      AppStorage.set<string>(NEW_NOTES_SYNCABLE_PERSIST_KEY, value);
++      this.persistLocal('newNotesSyncable', value);
++    }
++    if (publish) this.refreshAfterAction();
++  }
++
++  clearSyncCredentials(): void {
++    this.prefs.syncCredentialsConfigured = false;
++    AppStorage.setOrCreate<boolean>(SYNC_CREDENTIALS_PERSIST_KEY, false);
++    AppStorage.set<boolean>(SYNC_CREDENTIALS_PERSIST_KEY, false);
++    this.persistLocal('syncCredentialsConfigured', false);
++    this.refreshAfterAction('Credentials cleared');
+   }
+ 
+   private refreshAfterAction(message: string = 'Action recorded'): void {

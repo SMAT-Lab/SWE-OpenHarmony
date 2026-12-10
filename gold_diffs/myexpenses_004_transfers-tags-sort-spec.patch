@@ -1,0 +1,75 @@
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index d8acc2e..b82bc64 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -497,16 +497,31 @@ export class MyExpensesStore {
+   }
+ 
+   applyTransferLink(): void {
++    const outgoing: TransactionRecord | null = this.transactionById('txn-out');
++    const incoming: TransactionRecord | null = this.transactionById(this.selectedTransactionId);
++    if (outgoing !== null && incoming !== null && incoming.id === 'txn-in') {
++      outgoing.linkedId = incoming.id;
++      incoming.linkedId = outgoing.id;
++      this.persistAccountState();
++      console.info(`[TDD004] handler=applyTransferLink outgoing=${outgoing.id} inverse=${outgoing.linkedId} incoming=${incoming.id} inverse=${incoming.linkedId}`);
++    }
+     this.route = 'transactions';
+   }
+ 
+   showTags(): void {
+     this.selectedTransactionId = 'txn-out';
+-    this.route = 'transfer_link';
+-    console.info('[TDD004] action=showTags excisedToGenericTransferSurface');
++    this.route = 'transaction_tags';
++    console.info('[TDD004] action=showTags selectedId=txn-out unaffectedId=txn-in');
+   }
+ 
+   toggleReimbursableTag(): void {
++    const selected: TransactionRecord | null = this.transactionById(this.selectedTransactionId);
++    const unaffected: TransactionRecord | null = this.transactionById('txn-in');
++    if (selected !== null && selected.tags.indexOf('reimbursable') < 0) {
++      selected.tags.push('reimbursable');
++      this.persistAccountState();
++    }
++    console.info(`[TDD004] tag mutation selectedId=${this.selectedTransactionId} tags=${selected === null ? '' : selected.tags.join(',')} unaffectedId=${unaffected === null ? '' : unaffected.id} unaffectedTags=${unaffected === null ? '' : unaffected.tags.join(',')}`);
+     this.route = 'transactions';
+   }
+ 
+@@ -516,6 +531,13 @@ export class MyExpensesStore {
+   }
+ 
+   applyDateSort(): void {
++    this.sortField = 'Date';
++    this.sortDirection = 'ascending';
++    this.transactions.sort((left: TransactionRecord, right: TransactionRecord): number => {
++      return (left.date || '').localeCompare(right.date || '');
++    });
++    this.persistAccountState();
++    console.info(`[TDD004] sort comparator=Date direction=ascending order=${this.transactions.map((item: TransactionRecord): string => item.id).join(',')} persistedReadback=${this.sortField}:${this.sortDirection}`);
+     this.route = 'transactions';
+   }
+ 
+@@ -548,11 +570,21 @@ export class MyExpensesStore {
+   }
+ 
+   applyRemap(): void {
++    if (this.remapField === 'Category' && this.remapValue === 'Transport') {
++      for (let i = 0; i < this.transactions.length; i++) {
++        if (this.selectedTransactionIds.indexOf(this.transactions[i].id) >= 0) {
++          this.transactions[i].category = 'Transport';
++        }
++      }
++      this.persistAccountState();
++    }
++    console.info(`[TDD004] handler=applyRemap selectedIds=${this.selectedTransactionIds.join(',')} field=${this.remapField} value=${this.remapValue}`);
+     this.route = 'transactions';
+   }
+ 
+   hasLinkedTransfer(): boolean {
+-    return false;
++    const outgoing: TransactionRecord | null = this.transactionById('txn-out');
++    return outgoing !== null && outgoing.linkedId === 'txn-in';
+   }
+ 
+   getSelectedTransaction(): TransactionRecord | null {

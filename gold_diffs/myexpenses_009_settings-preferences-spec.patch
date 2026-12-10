@@ -1,0 +1,78 @@
+diff --git a/entry/src/main/ets/components/MyExpensesShell.ets b/entry/src/main/ets/components/MyExpensesShell.ets
+index 43681c3..0484871 100644
+--- a/entry/src/main/ets/components/MyExpensesShell.ets
++++ b/entry/src/main/ets/components/MyExpensesShell.ets
+@@ -284,7 +284,7 @@ export struct MyExpensesShell {
+         });
+       } else if (this.currentRoute === 'settings_data') {
+         BusinessSettingsDataPage({
+-          autoBackupEnabled: false,
++          autoBackupEnabled: this.autoBackupEnabled,
+           onAutoBackup: () => this.dispatch(() => this.store.toggleAutoBackup()),
+           onBackupRestore: () => this.dispatch(() => this.store.openDisabledPlaceholder('Backup / Restore')),
+           onBack: () => this.dispatch(() => this.store.openSettings())
+@@ -2233,13 +2233,13 @@ struct FontSizeTrack {
+       .width('100%')
+       Row() {
+         Text('Small').fontSize(12).fontColor(this.selectedStop === 0 ? BUTTON : SECONDARY).layoutWeight(1)
+-          .onClick(() => { this.onSelect('Small'); })
++          .onClick(() => { this.selectedStop = 0; this.onSelect('Small'); })
+         Text('Normal').fontSize(12).fontColor(this.selectedStop === 1 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.Center)
+-          .onClick(() => { this.onSelect('Normal'); })
++          .onClick(() => { this.selectedStop = 1; this.onSelect('Normal'); })
+         Text('Large').fontSize(12).fontColor(this.selectedStop === 2 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.Center)
+-          .onClick(() => { this.onSelect('Large'); })
++          .onClick(() => { this.selectedStop = 2; this.onSelect('Large'); })
+         Text('Extra large').fontSize(12).fontColor(this.selectedStop === 3 ? BUTTON : SECONDARY).layoutWeight(1).textAlign(TextAlign.End)
+-          .onClick(() => { this.onSelect('Extra large'); })
++          .onClick(() => { this.selectedStop = 3; this.onSelect('Extra large'); })
+       }
+       .width('100%')
+     }
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index 4373f63..a706e29 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -777,17 +777,34 @@ export class MyExpensesStore {
+   }
+ 
+   selectPreference(value: string): void {
++    if (this.route === 'settings_theme') {
++      this.themePreference = value;
++    } else if (this.route === 'settings_language') {
++      this.languagePreference = value;
++    } else if (this.route === 'settings_start_screen') {
++      this.startScreenPreference = value;
++    } else if (this.route === 'settings_account_list' && value === 'Show balances') {
++      this.showBalances = !this.showBalances;
++    } else if (this.route === 'settings_auto_fill' && value === 'Auto-fill amount') {
++      this.autoFillAmount = !this.autoFillAmount;
++    } else if (this.route === 'settings_transaction_list' && value === 'Group by date') {
++      this.groupByDate = !this.groupByDate;
++    }
++    this.persistPreferenceState();
+     this.route = 'settings_user_interface';
+-  }
+-
++  }
++
+   toggleAutoBackup(): void {
+-    this.route = 'settings_data';
+-  }
+-
++    this.autoBackupEnabled = !this.autoBackupEnabled;
++    this.persistPreferenceState();
++    this.route = this.autoBackupEnabled ? 'settings_data_enabled' : 'settings_data_disabled';
++  }
++
+   selectFontSize(value: string): void {
+-    // UI control intentionally does not apply the scored preference.
+-  }
+-
++    this.fontSizePreference = value;
++    this.persistPreferenceState();
++  }
++
+   preferenceSummaries(): string[] {
+     return [
+       `Theme: ${this.themePreference}`,

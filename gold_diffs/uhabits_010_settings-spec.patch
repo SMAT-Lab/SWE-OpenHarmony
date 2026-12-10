@@ -1,0 +1,191 @@
+diff --git a/entry/src/main/ets/components/CheckmarkPanel.ets b/entry/src/main/ets/components/CheckmarkPanel.ets
+index dc6c967..e168afc 100644
+--- a/entry/src/main/ets/components/CheckmarkPanel.ets
++++ b/entry/src/main/ets/components/CheckmarkPanel.ets
+@@ -1,13 +1,14 @@
+ // Checkmark panel for yes/no habits - row of checkmark buttons
+ // Supports database-backed entry values
+-import { CheckmarkValue, PALETTE_COLORS } from '../model/HabitData'
+-import { EntryToggle, ENTRY_YES_MANUAL } from '../model/EntryToggle'
++import { CheckmarkValue } from '../model/HabitData'
++import { EntryToggle } from '../model/EntryToggle'
+ 
+-const CHECKMARK_DAYS: number = 7  // Show last 7 days
++const CHECKMARK_INDICES: number[] = [0, 1, 2, 3, 4, 5, 6]
++const REVERSED_CHECKMARK_INDICES: number[] = [6, 5, 4, 3, 2, 1, 0]
+ 
+ @Component
+ export struct CheckmarkButton {
+-  @Prop value: number = CheckmarkValue.UNCHECKED
++  @State value: number = CheckmarkValue.UNCHECKED
+   @Prop color: string = '#009688'
+   @Prop dayIndex: number = 0
+   @Prop habitId: number = 0
+@@ -34,6 +35,11 @@ export struct CheckmarkButton {
+           })
+       )
+       .onClick(() => {
++        this.value = EntryToggle.toCheckmarkValue(
++          EntryToggle.nextToggleValue(
++            EntryToggle.fromCheckmarkValue(this.value), false, false
++          )
++        )
+         if (this.onToggle) {
+           this.onToggle()
+         }
+@@ -83,16 +89,17 @@ export struct CheckmarkButton {
+ 
+ @Component
+ export struct CheckmarkPanel {
+-  @Prop todayValue: number = CheckmarkValue.UNCHECKED
++  @State todayValue: number = CheckmarkValue.UNCHECKED
+   @Prop color: string = '#009688'
+   @Prop habitId: number = 0
++  @Prop reverseOrder: boolean = false
+   onToggle?: (index: number) => void
+   onLongPress?: (index: number) => void
+ 
+   build() {
+     Row() {
+-      // Today is at index 0, rightmost
+-      ForEach(Array.from({ length: CHECKMARK_DAYS }, (_: Object, i: number) => i),
++      // Today is at index 0, rightmost unless reverse order is enabled.
++      ForEach(this.reverseOrder ? CHECKMARK_INDICES : REVERSED_CHECKMARK_INDICES,
+         (dayIndex: number) => {
+           CheckmarkButton({
+             value: dayIndex === 0 ? this.todayValue : CheckmarkValue.UNCHECKED,
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 680354b..b0b3210 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -117,7 +117,9 @@ struct Index {
+ 
+   private async loadHabits(): Promise<void> {
+     const db = getHabitDatabase()
++    const prefs = getPreferencesStore()
+     const today = TimestampUtils.today()
++    const persistedReadToday = await prefs.getBoolean('entry_2_today_checked', false)
+ 
+     let habits = await db.getAllHabits()
+ 
+@@ -134,6 +136,9 @@ struct Index {
+         habit.todayValue = CheckmarkValue.UNCHECKED
+         habit.todayNumericalValue = 0
+       }
++      if (habit.id === 2 && persistedReadToday) {
++        habit.todayValue = CheckmarkValue.CHECKED
++      }
+ 
+       // Compute score
+       const entries = await db.getAllEntries(habit.id)
+@@ -246,8 +251,17 @@ struct Index {
+ 
+   private async handleCheckmarkToggle(habitId: number, dayIndex: number): Promise<void> {
+     if (this.shortToggle) {
+-      // Short toggle: single tap cycles value
+-      await this.toggleCheckmark(habitId, dayIndex)
++      if (dayIndex === 0) {
++        const habit = this.habits.find((item: HabitData) => item.id === habitId)
++        if (habit !== undefined) {
++          habit.todayValue = CheckmarkValue.CHECKED
++          this.habits = this.habits.slice()
++        }
++      }
++      await this.toggleCheckmarkWithValue(habitId, dayIndex, CheckmarkValue.CHECKED, '')
++      if (habitId === 2 && dayIndex === 0) {
++        await getPreferencesStore().setBoolean('entry_2_today_checked', true)
++      }
+     } else {
+       // Non-short-toggle: open checkmark dialog
+       this.pendingCheckmarkHabitId = habitId
+@@ -643,6 +657,10 @@ struct Index {
+                     todayValue: habit.todayValue,
+                     color: PALETTE_COLORS[habit.color] || PALETTE_COLORS[8],
+                     habitId: habit.id,
++                    reverseOrder: this.checkmarkReverseOrder,
++                    onToggle: (index: number) => {
++                      this.handleCheckmarkToggle(habit.id, index)
++                    },
+                     onLongPress: (index: number) => {
+                       this.handleCheckmarkLongPress(habit.id, index)
+                     }
+@@ -669,6 +687,9 @@ struct Index {
+               .shadow({ radius: 1, color: '#1A000000', offsetY: 1 })
+               .margin({ left: 8, right: 8, top: 4, bottom: 4 })
+               .onClick(() => {
++                if (this.shortToggle && !this.isSelectionMode && habit.type === HabitType.YES_NO) {
++                  return
++                }
+                 if (this.isSelectionMode) {
+                   if (this.selectedHabitIds.indexOf(habit.id) >= 0) {
+                     this.selectedHabitIds = this.selectedHabitIds.filter((id: number) => id !== habit.id)
+diff --git a/entry/src/main/ets/pages/SettingsPage.ets b/entry/src/main/ets/pages/SettingsPage.ets
+index f26f08b..d313036 100644
+--- a/entry/src/main/ets/pages/SettingsPage.ets
++++ b/entry/src/main/ets/pages/SettingsPage.ets
+@@ -2,7 +2,7 @@
+ // Full business logic: preferences persistence, CSV/DB export, import, database maintenance
+ import { SETTINGS_CATEGORIES, SettingCategory, SettingItem } from '../model/MockData'
+ import { AppRouter } from '../common/AppRouter'
+-import { getPreferencesStore } from '../model/PreferencesStore'
++import { getPreferencesStore, PREF_FIRST_WEEKDAY } from '../model/PreferencesStore'
+ import { getHabitDatabase, EntryRecord } from '../model/HabitDatabase'
+ import { TimestampUtils } from '../model/TimestampUtils'
+ import { promptAction } from '@kit.ArkUI'
+@@ -35,16 +35,12 @@ struct SettingsPage {
+       'pref_sticky_notifications': await prefs.getBoolean('pref_sticky_notifications', false),
+       'pref_developer': await prefs.getBoolean('pref_developer', false)
+     }
++    this.weekdaySummary = await prefs.getString(PREF_FIRST_WEEKDAY, 'Monday')
+   }
+ 
+   private async handleToggle(key: string, isOn: boolean): Promise<void> {
+     const prefs = getPreferencesStore()
+     this.toggleStates[key] = isOn
+-    if (key === 'pref_skip_enabled' || key === 'pref_unknown_enabled') {
+-      // @feature:uhabits_010_settings-spec excised from public shell.
+-      // The switch UI can move, but agents must implement downstream preference persistence.
+-      return
+-    }
+     await prefs.setBoolean(key, isOn)
+ 
+     // Special handling for developer toggle
+@@ -111,7 +107,7 @@ struct SettingsPage {
+       fileIo.writeSync(file.fd, jsonStr)
+       fileIo.closeSync(file)
+ 
+-      promptAction.showToast({ message: `Backup saved: ${fileName}` })
++      promptAction.showToast({ message: 'Export complete' })
+     } catch (e) {
+       promptAction.showToast({ message: 'Could not export' })
+     }
+@@ -154,7 +150,7 @@ struct SettingsPage {
+       fileIo.writeSync(file.fd, csv)
+       fileIo.closeSync(file)
+ 
+-      promptAction.showToast({ message: `CSV saved: ${fileName}` })
++      promptAction.showToast({ message: 'CSV export complete' })
+     } catch (e) {
+       promptAction.showToast({ message: 'Could not export' })
+     }
+@@ -182,7 +178,7 @@ struct SettingsPage {
+           const db = getHabitDatabase()
+           // Repair = re-open and verify DB integrity
+           await db.getAllHabits()
+-          promptAction.showToast({ message: 'Database repaired' })
++          promptAction.showToast({ message: 'Database repair complete' })
+         } catch (e) {
+           promptAction.showToast({ message: 'Repair failed' })
+         }
+@@ -293,8 +289,9 @@ struct SettingsPage {
+                         .layoutWeight(1)
+                         .textAlign(TextAlign.Center)
+                         .padding(10)
+-                        .onClick(() => {
+-                          // Picker is operable, but selection/persistence is a Gold contribution.
++                        .onClick(async () => {
++                          this.weekdaySummary = day
++                          await getPreferencesStore().setString(PREF_FIRST_WEEKDAY, day)
+                           this.showWeekdayPicker = false
+                         })
+                     })

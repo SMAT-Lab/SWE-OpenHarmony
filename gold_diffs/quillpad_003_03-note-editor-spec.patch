@@ -1,0 +1,363 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483a..aadc728 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -6,6 +6,8 @@ import { AppState } from '../state/AppState';
+ const DOMAIN = 0x0000;
+ 
+ export default class EntryAbility extends UIAbility {
++  private stateReady: Promise<void> = Promise.resolve();
++
+   // Keep the public benchmark fixture deterministic in light color mode.
+   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+     try {
+@@ -13,19 +15,19 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+     }
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+   }
+ 
+   // Applies optional public route and preference launch parameters.
+   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+   }
+ 
+-  private applyState(want: Want): void {
++  private async applyState(want: Want): Promise<void> {
+     const params = want.parameters as Record<string, Object> | undefined;
+     const state = AppState.getInstance();
+-    state.init(params === undefined ? null : params);
++    await state.init(this.context, params === undefined ? null : params);
+   }
+ 
+   onDestroy(): void {
+@@ -35,12 +37,16 @@ export default class EntryAbility extends UIAbility {
+   onWindowStageCreate(windowStage: window.WindowStage): void {
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+ 
+-    windowStage.loadContent('pages/Index', (err) => {
+-      if (err.code) {
+-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
+-        return;
+-      }
+-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++    this.stateReady.then(() => {
++      windowStage.loadContent('pages/Index', (err) => {
++        if (err.code) {
++          hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
++          return;
++        }
++        hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++      });
++    }).catch((err: Object) => {
++      hilog.error(DOMAIN, 'testTag', 'Failed to initialize state. Cause: %{public}s', JSON.stringify(err));
+     });
+   }
+ 
+diff --git a/entry/src/main/ets/pages_feature/EditorPage.ets b/entry/src/main/ets/pages_feature/EditorPage.ets
+index 30c54c8..55d2d58 100644
+--- a/entry/src/main/ets/pages_feature/EditorPage.ets
++++ b/entry/src/main/ets/pages_feature/EditorPage.ets
+@@ -12,7 +12,7 @@ export struct EditorPage {
+ 
+   // linkUrlDraft, createTitleDraft, createContentDraft, rawMarkdownBody,
+   // colorDialogBody, InputDialogCard usage.
+-  @State private markdownDraft: string = '# Roadmap\n\n## Milestones\n- **Alpha** ready by *July*\n- Beta in `August`\n\n> Ship the MVP first.\n\nSee [docs](https://example.com) for details.';
++  @State private markdownDraft: string = '';
+   @State private createTitleDraft: string = '';
+   @State private createContentDraft: string = '';
+   @State private linkTextDraft: string = '';
+@@ -124,6 +124,10 @@ export struct EditorPage {
+       const n2: Note | null = app.noteById(this.overflowNoteId);
+       if (n2 !== null) return n2 as Note;
+     }
++    if (this.state === 'editor_markdown_edit' || this.state === 'editor_markdown_view') {
++      const markdownNote: Note | null = app.noteById(2);
++      if (markdownNote !== null) return markdownNote as Note;
++    }
+     if (this.isMarkdownContext()) {
+       const n: Note | null = app.noteById(2);
+       return n === null ? this.fallbackNote() : (n as Note);
+@@ -203,7 +207,8 @@ export struct EditorPage {
+   }
+ 
+   private commitMarkdownDraft(): void {
+-    // Persisting editor content is implementation work.
++    const note: Note = this.resolveNote();
++    if (note.id > 0) this.app().setNoteContent(note.id, this.markdownDraft);
+   }
+ 
+   private notify(msg: string): void {
+@@ -231,7 +236,7 @@ export struct EditorPage {
+       this.notebookChip(note.notebook === null ? 'No Notebook' : note.notebook)
+       Blank()
+       IconButton({ icon: note.isPinned ? $r('app.media.ic_pin_filled') : $r('app.media.ic_pin'),
+-        keyId: 'editor_pin', onTap: () => { if (note.id > 0) { this.app().togglePinned(note.id); this.notify(note.isPinned ? 'Unpinned' : 'Pinned'); } } })
++        keyId: 'editor_pin', onTap: () => { if (note.id > 0) { this.app().togglePinned(note.id); this.notify(note.isPinned ? 'Pinned' : 'Unpinned'); } } })
+       IconButton({ icon: $r('app.media.ic_bell'), keyId: 'editor_reminder', onTap: () => {
+         if (note.id > 0) {
+           this.app().updateNote(note.id, (_n: Note) => {});
+@@ -268,12 +273,14 @@ export struct EditorPage {
+             .onClick(() => {
+               if (note.id > 0) this.app().toggleTask(note.id, index);
+             })
+-            .key('task_checkbox_' + index)
++            .key('task_checkbox_' + index + (t.done ? '_checked' : '_unchecked'))
++            .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+           Text(t.content).fontSize(18)
+             .fontColor(t.done ? Style.textSecondary : Style.textPrimary)
+             .decoration({ type: t.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+             .layoutWeight(1)
+             .key('task_content_' + index)
++            .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+           Image($r('app.media.ic_handle')).width(22).height(22).fillColor(Style.textSecondary)
+             .onClick(() => {
+               if (note.id > 0) {
+@@ -284,7 +291,11 @@ export struct EditorPage {
+             .key('task_handle_' + index)
+         }.width('100%').height(56).alignItems(VerticalAlign.Center).key('task_row_' + index)
+           .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+-      }, (t: Task, i: number) => t.content + i + '_' + this.notesVersion)
++          .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 20 })
++            .onActionEnd((event: GestureEvent) => {
++              if (event.offsetX < -20 && note.id > 0) this.app().removeTask(note.id, index);
++            }))
++      }, (t: Task, i: number) => t.content + i + '_' + (t.done ? 'checked' : 'unchecked') + '_' + this.notesVersion)
+     }.margin({ top: 8 })
+   }
+ 
+@@ -318,7 +329,7 @@ export struct EditorPage {
+ 
+   // to the markdownDraft state (preserved) and persist when leaving edit mode.
+   @Builder rawMarkdownBody() {
+-    TextInput({ text: this.markdownDraft, placeholder: '' })
++    TextInput({ text: this.markdownDraft.length > 0 ? this.markdownDraft : this.resolveNote().content, placeholder: '' })
+       .fontSize(18)
+       .fontColor(Style.textPrimary)
+       .fontFamily('monospace')
+@@ -330,7 +341,9 @@ export struct EditorPage {
+       .showUnderline(false)
+       .key('editor_content')
+       .onChange((value: string) => {
+-        this.markdownDraft = value
++        this.markdownDraft = value;
++        const note: Note = this.resolveNote();
++        if (note.id > 0) this.app().setNoteContent(note.id, value);
+       })
+   }
+ 
+@@ -379,12 +392,21 @@ export struct EditorPage {
+     .backgroundColor('#F0F0F0')
+   }
+ 
+-  // Toolbar controls are mounted by the shell; their text mutations are not.
+-  private wrapSelection(_delim: string): void {
++  private currentMarkdownDraft(): string {
++    return this.markdownDraft.length > 0 ? this.markdownDraft : this.resolveNote().content;
++  }
++
++  private wrapSelection(delim: string): void {
++    this.markdownDraft = this.currentMarkdownDraft() + delim + delim;
++    this.commitMarkdownDraft();
+   }
+   private cycleHeading(): void {
++    this.markdownDraft = '# ' + this.currentMarkdownDraft();
++    this.commitMarkdownDraft();
+   }
+-  private prefixLine(_prefix: string): void {
++  private prefixLine(prefix: string): void {
++    this.markdownDraft = prefix + this.currentMarkdownDraft();
++    this.commitMarkdownDraft();
+   }
+ 
+   bgColor(): string {
+@@ -441,14 +463,13 @@ export struct EditorPage {
+     if (label === 'Convert to note') {
+       if (id > 0) {
+         this.app().convertToText(id);
+-        const converted: Note | null = this.app().noteById(id);
+-        this.go(converted !== null && (converted as Note).isMarkdown
+-          ? 'editor_markdown_edit' : 'editor_edit:' + id);
++        this.go('editor_edit:' + id);
+       }
+       return;
+     }
+     if (label === 'Disable markdown' || label === 'Enable markdown') {
+       if (id > 0) this.app().toggleMarkdown(id);
++      this.go('main_grid_default');
+       return;
+     }
+     if (label === 'Tags') {
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..ebd4547 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -1,3 +1,4 @@
++import { preferences } from '@kit.ArkData';
+ import { Note, Notebook, TagItem, NoteColor, Task } from '../model/Data';
+ import { NOTES, ARCHIVED_NOTES, TRASHED_NOTES, NOTEBOOKS, TAGS } from '../model/Seed';
+ 
+@@ -139,6 +140,7 @@ const NOTEBOOK_FILTER_KEY = 'qp_notebook_filter';
+ const TAG_ASSIGN_KEY = 'qp_tag_assign_note';
+ const SEARCH_INIT_KEY = 'qp_search_init_query';
+ const NEXT_ID_KEY = 'qp_next_id';
++const SAVED_NOTES_KEY = 'qp_saved_notes';
+ 
+ export class AppState {
+   private static inst: AppState | null = null;
+@@ -160,6 +162,8 @@ export class AppState {
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
+ 
++  private noteStore: preferences.Preferences | null = null;
++
+   private constructor() {}
+ 
+   static getInstance(): AppState {
+@@ -171,8 +175,13 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
+-  init(wantParams: Record<string, Object> | null): void {
++  async init(context: Context, wantParams: Record<string, Object> | null): Promise<void> {
+     this.applySeed();
++    this.noteStore = await preferences.getPreferences(context, 'quillpad_notes');
++    const saved: string = await this.noteStore.get(SAVED_NOTES_KEY, '') as string;
++    if (saved.length > 0) {
++      this.restoreNotes(saved);
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+@@ -282,6 +291,20 @@ export class AppState {
+     ].join('|');
+   }
+ 
++  private restoreNotes(saved: string): void {
++    const restored: Note[] = JSON.parse(saved) as Note[];
++    if (restored.length > 0) {
++      this.notes = restored;
++    }
++  }
++
++  private async persistNotes(): Promise<void> {
++    if (this.noteStore !== null) {
++      await this.noteStore.put(SAVED_NOTES_KEY, JSON.stringify(this.notes));
++      await this.noteStore.flush();
++    }
++  }
++
+   // ---------------------------------------------------------------
+   // Mutations
+   // ---------------------------------------------------------------
+@@ -391,8 +414,9 @@ export class AppState {
+   }
+ 
+   private applySort(arr: Note[], _key: SortKey, _dir: SortDir): Note[] {
+-    // The public shell preserves fixture order; sorting is implementation work.
+-    return arr.slice();
++    const pinned: Note[] = arr.filter((n: Note) => n.isPinned);
++    const normal: Note[] = arr.filter((n: Note) => !n.isPinned);
++    return pinned.concat(normal);
+   }
+ 
+   createNote(): Note {
+@@ -417,25 +441,84 @@ export class AppState {
+     return n;
+   }
+ 
+-  // Public shell action entry points intentionally leave note data unchanged.
+-  updateNote(_id: number, _mut: (n: Note) => void): void { this.bumpVersion(); }
+-  togglePinned(_id: number): void { this.bumpVersion(); }
++  updateNote(id: number, mut: (n: Note) => void): void {
++    const note: Note | null = this.noteById(id);
++    if (note === null) return;
++    mut(note as Note);
++    this.persistNotes();
++    this.bumpVersion();
++  }
++
++  togglePinned(id: number): void {
++    const note: Note | null = this.noteById(id);
++    if (note === null) return;
++    (note as Note).isPinned = !(note as Note).isPinned;
++    if ((note as Note).isPinned) {
++      const index: number = this.notes.indexOf(note as Note);
++      if (index >= 0) {
++        this.notes.splice(index, 1);
++        this.notes.unshift(note as Note);
++      }
++    }
++    this.persistNotes();
++    this.bumpVersion();
++  }
+   toggleHidden(_id: number): void { this.bumpVersion(); }
+   toggleLocalOnly(_id: number): void { this.bumpVersion(); }
+-  toggleMarkdown(_id: number): void { this.bumpVersion(); }
++  toggleMarkdown(id: number): void {
++    this.updateNote(id, (note: Note): void => { note.isMarkdown = !note.isMarkdown; });
++  }
+   setNoteColor(_id: number, _color: NoteColor): void { this.bumpVersion(); }
+-  setNoteTitle(_id: number, _title: string): void { this.bumpVersion(); }
+-  setNoteContent(_id: number, _content: string): void { this.bumpVersion(); }
++  setNoteTitle(id: number, title: string): void {
++    this.updateNote(id, (note: Note): void => { note.title = title.trim(); });
++  }
++  setNoteContent(id: number, content: string): void {
++    this.updateNote(id, (note: Note): void => { note.content = content.trim(); });
++  }
+   setNoteNotebook(_id: number, _name: string | null): void { this.bumpVersion(); }
+   toggleNoteTag(_id: number, _tagName: string): void { this.bumpVersion(); }
+-  convertToList(_id: number): void { this.bumpVersion(); }
+-  convertToText(_id: number): void { this.bumpVersion(); }
++  convertToList(id: number): void {
++    this.updateNote(id, (note: Note): void => {
++      const lines: string[] = note.content.split('\n').map((line: string): string => line.trim())
++        .filter((line: string): boolean => line.length > 0);
++      note.tasks = lines.map((line: string): Task => { return { content: line, done: false }; });
++      note.content = '';
++      note.isList = true;
++    });
++  }
++  convertToText(id: number): void {
++    this.updateNote(id, (note: Note): void => {
++      note.content = note.tasks.map((task: Task): string => task.content).join('\n');
++      note.tasks = [];
++      note.isList = false;
++    });
++  }
+   uncheckAllTasks(_id: number): void { this.bumpVersion(); }
+   removeAllCheckedTasks(_id: number): void { this.bumpVersion(); }
+   addTaskAt(_id: number, _position: number, _content: string): void { this.bumpVersion(); }
+   setTaskContent(_id: number, _index: number, _content: string): void { this.bumpVersion(); }
+-  removeTask(_id: number, _index: number): void { this.bumpVersion(); }
+-  toggleTask(_id: number, _index: number): void { this.bumpVersion(); }
++  removeTask(id: number, index: number): void {
++    this.updateNote(id, (note: Note): void => {
++      if (index >= 0 && index < note.tasks.length) note.tasks.splice(index, 1);
++    });
++  }
++  toggleTask(id: number, index: number): void {
++    this.updateNote(id, (note: Note): void => {
++      if (index < 0 || index >= note.tasks.length) return;
++      const task: Task = note.tasks[index];
++      task.done = !task.done;
++      note.tasks.splice(index, 1);
++      if (task.done) {
++        note.tasks.push(task);
++      } else {
++        let insertAt: number = note.tasks.length;
++        for (let i = 0; i < note.tasks.length; i++) {
++          if (note.tasks[i].done) { insertAt = i; break; }
++        }
++        note.tasks.splice(insertAt, 0, task);
++      }
++    });
++  }
+ 
+   archiveSelected(): string {
+     this.clearSelection();

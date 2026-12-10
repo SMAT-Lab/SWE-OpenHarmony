@@ -1,0 +1,561 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 9aa585c..1a9ed0c 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -4,6 +4,7 @@ import { window } from '@kit.ArkUI';
+ import {
+   ROUTE, SEED_DOC_MD_POPULATED, SEED_TODO_TEXT, SK, TAB, seedDefault
+ } from '../model/AppModel';
++import { NotebookStore } from '../model/NotebookStore';
+ 
+ const DOMAIN = 0x0000;
+ 
+@@ -66,6 +67,7 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'a2h', 'Failed to set color mode. Cause: %{public}s', JSON.stringify(err));
+     }
++    NotebookStore.initialize(this.context.filesDir);
+     seedDefault();
+     this.selectSurface(want);
+   }
+diff --git a/entry/src/main/ets/model/AppModel.ets b/entry/src/main/ets/model/AppModel.ets
+index f44f787..bc8be6f 100644
+--- a/entry/src/main/ets/model/AppModel.ets
++++ b/entry/src/main/ets/model/AppModel.ets
+@@ -7,6 +7,14 @@ export class FsEntry {
+   path: string = '';
+ }
+ 
++export class NotebookState {
++  version: number = 1;
++  entries: FsEntry[] = [];
++  fileContents: Record<string, string> = {};
++  favouritePaths: string[] = [];
++  folderSortModes: Record<string, string> = {};
++}
++
+ export class TodoTask {
+   raw: string = '';
+   done: boolean = false;
+@@ -20,6 +28,8 @@ export class TodoTask {
+ export class SK {
+   static readonly NOTEBOOK_ENTRIES: string = 'sk.notebook_entries';
+   static readonly FILE_CONTENTS: string = 'sk.file_contents';
++  static readonly NOTEBOOK_FAVOURITES: string = 'sk.notebook_favourites';
++  static readonly NOTEBOOK_SORT_MODES: string = 'sk.notebook_sort_modes';
+   static readonly TODO_TASKS: string = 'sk.todo_tasks';
+   static readonly QUICKNOTE_TEXT: string = 'sk.quicknote_text';
+   static readonly CUR_TAB: string = 'sk.current_tab';
+@@ -110,6 +120,31 @@ export const SEED_TODO_PROJECTS: string[] = [
+   'shopping', 'family', 'reading', 'work', 'travel', 'music', 'video'
+ ];
+ 
++export function cloneFsEntry(source: FsEntry): FsEntry {
++  return fs(source.name, source.description, source.isFolder, source.path);
++}
++
++export function cloneNotebookEntries(source: FsEntry[]): FsEntry[] {
++  return source.map((entry: FsEntry) => cloneFsEntry(entry));
++}
++
++export function cloneStringRecord(source: Record<string, string>): Record<string, string> {
++  const clone: Record<string, string> = {};
++  Object.keys(source).forEach((key: string) => {
++    clone[key] = source[key];
++  });
++  return clone;
++}
++
++export function createSeedNotebookState(): NotebookState {
++  const state: NotebookState = new NotebookState();
++  state.entries = cloneNotebookEntries(SEED_NOTEBOOK_POPULATED);
++  state.fileContents = cloneStringRecord(SEED_FILE_CONTENTS);
++  state.favouritePaths = [];
++  state.folderSortModes = {};
++  return state;
++}
++
+ export function parseTodo(line: string): TodoTask {
+   const task: TodoTask = new TodoTask();
+   task.raw = line;
+@@ -149,8 +184,6 @@ export const SEED_TODO_POPULATED: TodoTask[] =
+   SEED_TODO_TEXT.trim().split('\n').map((line: string) => parseTodo(line));
+ 
+ export function seedDefault(): void {
+-  AppStorage.setOrCreate<FsEntry[]>(SK.NOTEBOOK_ENTRIES, SEED_NOTEBOOK_POPULATED);
+-  AppStorage.setOrCreate<Record<string, string>>(SK.FILE_CONTENTS, SEED_FILE_CONTENTS);
+   AppStorage.setOrCreate<TodoTask[]>(SK.TODO_TASKS, SEED_TODO_POPULATED);
+   AppStorage.setOrCreate<string>(SK.QUICKNOTE_TEXT, SEED_QUICKNOTE_POPULATED);
+   AppStorage.setOrCreate<string>(SK.EDITOR_TEXT, SEED_DOC_MD_POPULATED);
+diff --git a/entry/src/main/ets/pages/MainPage.ets b/entry/src/main/ets/pages/MainPage.ets
+index b399e6e..1d51dd3 100644
+--- a/entry/src/main/ets/pages/MainPage.ets
++++ b/entry/src/main/ets/pages/MainPage.ets
+@@ -1,6 +1,7 @@
+ import router from '@ohos.router';
+ import { FsEntry, ROUTE, SEED_TODO_TEXT, SK, TAB } from '../model/AppModel';
+ import { NewFileDialog } from '../component/NewFileDialog';
++import { compareNotebookNames, NotebookStore } from '../model/NotebookStore';
+ 
+ @Entry
+ @Component
+@@ -11,6 +12,8 @@ struct MainPage {
+   @StorageLink(SK.QUICKNOTE_TEXT) private quickNote: string = '';
+   @StorageLink(SK.CUR_FOLDER) private currentFolder: string = '';
+   @StorageLink(SK.VIRTUAL_FOLDER) private virtualFolder: string = 'Notebook';
++  @StorageLink(SK.NOTEBOOK_FAVOURITES) private favouritePaths: string[] = [];
++  @StorageLink(SK.NOTEBOOK_SORT_MODES) private folderSortModes: Record<string, string> = {};
+   @StorageLink(SK.NEW_FILE_DIALOG_VISIBLE) private nfdVisible: boolean = false;
+   @State private selectedNames: string[] = [];
+   @State private searchVisible: boolean = false;
+@@ -32,14 +35,17 @@ struct MainPage {
+   }
+ 
+   private get visibleEntries(): FsEntry[] {
+-    if (this.virtualFolder !== 'Notebook') {
+-      return [];
+-    }
++    let visible: FsEntry[] = this.virtualFolder === 'Favourites'
++      ? this.entries.filter((entry: FsEntry) => this.favouritePaths.includes(entry.path))
++      : this.folderEntries;
+     const query: string = this.searchQuery.trim().toLowerCase();
+-    if (query.length === 0) {
+-      return this.folderEntries;
++    if (query.length > 0) {
++      visible = visible.filter((entry: FsEntry) => !entry.isFolder && entry.name.toLowerCase().includes(query));
++    }
++    if (this.folderSortModes[this.currentFolder] === 'name_ascending') {
++      return visible.slice().sort((left: FsEntry, right: FsEntry) => compareNotebookNames(left, right));
+     }
+-    return this.folderEntries.filter((entry: FsEntry) => entry.name.toLowerCase().includes(query));
++    return visible;
+   }
+ 
+   private openFile(entry: FsEntry): void {
+@@ -58,6 +64,11 @@ struct MainPage {
+     this.selectedNames = [];
+   }
+ 
++  private selectedPaths(): string[] {
++    return this.entries.filter((entry: FsEntry) => this.selectedNames.includes(entry.name))
++      .map((entry: FsEntry) => entry.path);
++  }
++
+   @Builder
+   navItem(label: string, icon: Resource, key: string, index: number) {
+     Column() {
+@@ -83,7 +94,7 @@ struct MainPage {
+     Scroll() {
+       Row({ space: 4 }) {
+         Button('Select all').key('action_select_all')
+-          .onClick(() => {})
++          .onClick(() => { this.selectedNames = this.visibleEntries.map((entry: FsEntry) => entry.name); })
+         Button('Clear selection').key('action_clear_selection')
+           .onClick(() => this.resetSelection())
+         Button('Delete').key('action_delete')
+@@ -98,7 +109,10 @@ struct MainPage {
+         Button('Move').key('action_move')
+           .onClick(() => { this.activeDialog = 'move'; })
+         Button('Add to favourites').key('action_favourite')
+-          .onClick(() => {})
++          .onClick(() => {
++            NotebookStore.addFavourites(this.selectedPaths());
++            this.resetSelection();
++          })
+         Button('Create desktop shortcut').key('action_desktop_shortcut')
+           .onClick(() => {})
+       }.height(48).alignItems(VerticalAlign.Center)
+@@ -156,7 +170,7 @@ struct MainPage {
+         Search({ value: this.searchQuery, placeholder: 'Search notebook' })
+           .id('notebook_search_input')
+           .key('notebook_filter_search')
+-          .onChange((_value: string) => {})
++          .onChange((value: string) => { this.searchQuery = value; })
+           .width('100%')
+           .height(48)
+       }
+@@ -343,15 +357,28 @@ struct MainPage {
+       } else if (this.activeDialog === 'move') {
+         Text('Move to folder').fontSize(18).padding(16)
+         Button('sub').key('move_destination__sub')
++          .onClick(() => {})
+       } else if (this.activeDialog === 'sort') {
+         Text('Sort notebook').fontSize(18).padding(16)
+         Button('Name A-Z').key('sort_name_ascending')
++          .onClick(() => {
++            NotebookStore.setFolderSortMode(this.currentFolder, 'name_ascending');
++            this.activeDialog = '';
++          })
+         Button('Modified newest').key('sort_modified_descending')
++          .onClick(() => {
++            NotebookStore.setFolderSortMode(this.currentFolder, 'modified_descending');
++            this.activeDialog = '';
++          })
+       } else if (this.activeDialog === 'goto') {
+         Text('Go to').fontSize(18).padding(16)
+         ForEach(['Notebook', 'Favourites', 'Recent', 'Popular'], (name: string) => {
+           Button(name).key('virtual_folder__' + name.toLowerCase())
+             .onClick(() => {
++              this.virtualFolder = name;
++              this.currentFolder = '';
++              this.searchQuery = '';
++              this.resetSelection();
+               this.activeDialog = '';
+             })
+         }, (name: string) => name)
+@@ -364,11 +391,26 @@ struct MainPage {
+             }
+           })
+           if (this.activeDialog === 'delete') {
+-            Button('DELETE').key('dialog_confirm_delete').onClick(() => { this.activeDialog = ''; })
++            Button('DELETE').key('dialog_confirm_delete').onClick(() => {
++              NotebookStore.deletePaths(this.selectedPaths());
++              this.resetSelection();
++              this.activeDialog = '';
++            })
+           } else if (this.activeDialog === 'rename') {
+-            Button('RENAME').key('dialog_confirm_rename').onClick(() => { this.activeDialog = ''; })
++            Button('RENAME').key('dialog_confirm_rename').onClick(() => {
++              const paths: string[] = this.selectedPaths();
++              if (paths.length === 1) {
++                NotebookStore.renamePath(paths[0], this.dialogInput);
++              }
++              this.resetSelection();
++              this.activeDialog = '';
++            })
+           } else if (this.activeDialog === 'move') {
+-            Button('MOVE').key('dialog_confirm_move').onClick(() => { this.activeDialog = ''; })
++            Button('MOVE').key('dialog_confirm_move').onClick(() => {
++              NotebookStore.movePaths(this.selectedPaths(), 'sub');
++              this.resetSelection();
++              this.activeDialog = '';
++            })
+           }
+         }.padding(12).width('100%').justifyContent(FlexAlign.End)
+       }
+diff --git a/entry/src/main/ets/model/NotebookStore.ets b/entry/src/main/ets/model/NotebookStore.ets
+new file mode 100644
+index 0000000..1b0ef61
+--- /dev/null
++++ b/entry/src/main/ets/model/NotebookStore.ets
+@@ -0,0 +1,320 @@
++import { fileIo } from '@kit.CoreFileKit';
++import { util } from '@kit.ArkTS';
++import {
++  cloneFsEntry, cloneNotebookEntries, cloneStringRecord, createSeedNotebookState, FsEntry, NotebookState, SK
++} from './AppModel';
++
++const STATE_VERSION: number = 1;
++const STATE_FILE_NAME: string = 'notebook-state-v1.json';
++const STATE_TEMP_FILE_NAME: string = 'notebook-state-v1.json.tmp';
++const SORT_NAME_ASCENDING: string = 'name_ascending';
++const SORT_MODIFIED_DESCENDING: string = 'modified_descending';
++
++function replaceAll(source: string, target: string, replacement: string): string {
++  return source.split(target).join(replacement);
++}
++
++/** Python str.casefold-compatible key for notebook names (without locale-sensitive collation). */
++export function pythonCasefold(source: string): string {
++  let folded: string = source.toLowerCase();
++  folded = replaceAll(folded, '\u00df', 'ss');
++  folded = replaceAll(folded, '\u1e9e', 'ss');
++  folded = replaceAll(folded, '\u03c2', '\u03c3');
++  folded = replaceAll(folded, '\u017f', 's');
++  folded = replaceAll(folded, '\ufb00', 'ff');
++  folded = replaceAll(folded, '\ufb01', 'fi');
++  folded = replaceAll(folded, '\ufb02', 'fl');
++  folded = replaceAll(folded, '\ufb03', 'ffi');
++  folded = replaceAll(folded, '\ufb04', 'ffl');
++  folded = replaceAll(folded, '\ufb05', 'st');
++  folded = replaceAll(folded, '\ufb06', 'st');
++  return folded;
++}
++
++export function compareNotebookNames(left: FsEntry, right: FsEntry): number {
++  const leftKey: string = pythonCasefold(left.name);
++  const rightKey: string = pythonCasefold(right.name);
++  if (leftKey < rightKey) {
++    return -1;
++  }
++  if (leftKey > rightKey) {
++    return 1;
++  }
++  if (left.name < right.name) {
++    return -1;
++  }
++  if (left.name > right.name) {
++    return 1;
++  }
++  if (left.path < right.path) {
++    return -1;
++  }
++  if (left.path > right.path) {
++    return 1;
++  }
++  return 0;
++}
++
++function isValidEntry(entry: FsEntry): boolean {
++  return typeof entry.name === 'string' && typeof entry.description === 'string' &&
++    typeof entry.isFolder === 'boolean' && typeof entry.path === 'string' && entry.path.length > 0;
++}
++
++function isValidStringRecord(record: Record<string, string>): boolean {
++  if (record === null || typeof record !== 'object' || Array.isArray(record)) {
++    return false;
++  }
++  const keys: string[] = Object.keys(record);
++  for (let index: number = 0; index < keys.length; index++) {
++    if (typeof record[keys[index]] !== 'string') {
++      return false;
++    }
++  }
++  return true;
++}
++
++function isValidState(candidate: NotebookState): boolean {
++  if (candidate === null || typeof candidate !== 'object' || candidate.version !== STATE_VERSION ||
++    !Array.isArray(candidate.entries) || !Array.isArray(candidate.favouritePaths) ||
++    !isValidStringRecord(candidate.fileContents) || !isValidStringRecord(candidate.folderSortModes)) {
++    return false;
++  }
++  const paths: Record<string, string> = {};
++  for (let index: number = 0; index < candidate.entries.length; index++) {
++    const entry: FsEntry = candidate.entries[index];
++    if (!isValidEntry(entry) || paths[entry.path] === 'present') {
++      return false;
++    }
++    paths[entry.path] = 'present';
++  }
++  for (let index: number = 0; index < candidate.favouritePaths.length; index++) {
++    if (typeof candidate.favouritePaths[index] !== 'string') {
++      return false;
++    }
++  }
++  const folders: string[] = Object.keys(candidate.folderSortModes);
++  for (let index: number = 0; index < folders.length; index++) {
++    const mode: string = candidate.folderSortModes[folders[index]];
++    if (mode !== SORT_NAME_ASCENDING && mode !== SORT_MODIFIED_DESCENDING) {
++      return false;
++    }
++  }
++  return true;
++}
++
++function cloneState(source: NotebookState): NotebookState {
++  const clone: NotebookState = new NotebookState();
++  clone.version = STATE_VERSION;
++  clone.entries = cloneNotebookEntries(source.entries);
++  clone.fileContents = cloneStringRecord(source.fileContents);
++  clone.favouritePaths = source.favouritePaths.slice();
++  clone.folderSortModes = cloneStringRecord(source.folderSortModes);
++  return clone;
++}
++
++function parentPath(path: string): string {
++  const slash: number = path.lastIndexOf('/');
++  return slash < 0 ? '' : path.slice(0, slash);
++}
++
++function baseName(path: string): string {
++  const slash: number = path.lastIndexOf('/');
++  return slash < 0 ? path : path.slice(slash + 1);
++}
++
++function joinedPath(folder: string, name: string): string {
++  return folder.length === 0 ? name : folder + '/' + name;
++}
++
++function retargetPath(path: string, oldPath: string, newPath: string): string {
++  if (path === oldPath) {
++    return newPath;
++  }
++  const prefix: string = oldPath + '/';
++  return path.startsWith(prefix) ? newPath + path.slice(oldPath.length) : path;
++}
++
++function coveredBy(path: string, selectedPaths: string[]): boolean {
++  for (let index: number = 0; index < selectedPaths.length; index++) {
++    const selectedPath: string = selectedPaths[index];
++    if (path === selectedPath || path.startsWith(selectedPath + '/')) {
++      return true;
++    }
++  }
++  return false;
++}
++
++class NotebookStoreModel {
++  private state: NotebookState = createSeedNotebookState();
++  private statePath: string = '';
++  private tempPath: string = '';
++
++  initialize(filesDir: string): void {
++    this.statePath = filesDir + '/' + STATE_FILE_NAME;
++    this.tempPath = filesDir + '/' + STATE_TEMP_FILE_NAME;
++    if (!fileIo.accessSync(this.statePath)) {
++      this.state = createSeedNotebookState();
++      this.commit();
++      this.publish();
++      return;
++    }
++    try {
++      const restored: NotebookState = this.readState();
++      if (!isValidState(restored)) {
++        throw new Error('Invalid notebook state schema');
++      }
++      this.state = cloneState(restored);
++    } catch (error) {
++      this.state = createSeedNotebookState();
++      this.commit();
++    }
++    this.publish();
++  }
++
++  private readState(): NotebookState {
++    const size: number = fileIo.statSync(this.statePath).size;
++    if (size <= 0) {
++      throw new Error('Empty notebook state');
++    }
++    const buffer: ArrayBuffer = new ArrayBuffer(size);
++    const file = fileIo.openSync(this.statePath, fileIo.OpenMode.READ_ONLY);
++    let readLength: number = 0;
++    try {
++      readLength = fileIo.readSync(file.fd, buffer);
++    } finally {
++      fileIo.closeSync(file);
++    }
++    if (readLength !== size) {
++      throw new Error('Incomplete notebook state read');
++    }
++    const decoder: util.TextDecoder = new util.TextDecoder('utf-8');
++    const text: string = decoder.decode(new Uint8Array(buffer));
++    return JSON.parse(text) as NotebookState;
++  }
++
++  private commit(): void {
++    const serialized: string = JSON.stringify(this.state);
++    if (fileIo.accessSync(this.tempPath)) {
++      fileIo.unlinkSync(this.tempPath);
++    }
++    const mode: number = fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC;
++    const file = fileIo.openSync(this.tempPath, mode);
++    try {
++      const written: number = fileIo.writeSync(file.fd, serialized);
++      if (written <= 0) {
++        throw new Error('Notebook state write failed');
++      }
++      fileIo.fsyncSync(file.fd);
++    } finally {
++      fileIo.closeSync(file);
++    }
++    fileIo.renameSync(this.tempPath, this.statePath);
++  }
++
++  private publish(): void {
++    AppStorage.setOrCreate<FsEntry[]>(SK.NOTEBOOK_ENTRIES, cloneNotebookEntries(this.state.entries));
++    AppStorage.setOrCreate<Record<string, string>>(SK.FILE_CONTENTS, cloneStringRecord(this.state.fileContents));
++    AppStorage.setOrCreate<string[]>(SK.NOTEBOOK_FAVOURITES, this.state.favouritePaths.slice());
++    AppStorage.setOrCreate<Record<string, string>>(
++      SK.NOTEBOOK_SORT_MODES,
++      cloneStringRecord(this.state.folderSortModes),
++    );
++  }
++
++  private commitAndPublish(): void {
++    this.commit();
++    this.publish();
++  }
++
++deletePaths(selectedPaths: string[]): void {
++    const retainedEntries: FsEntry[] = [];
++    for (let index: number = 0; index < this.state.entries.length; index++) {
++      const entry: FsEntry = this.state.entries[index];
++      if (!coveredBy(entry.path, selectedPaths)) {
++        retainedEntries.push(cloneFsEntry(entry));
++      }
++    }
++    const retainedContents: Record<string, string> = {};
++    const contentPaths: string[] = Object.keys(this.state.fileContents);
++    for (let index: number = 0; index < contentPaths.length; index++) {
++      const path: string = contentPaths[index];
++      if (!coveredBy(path, selectedPaths)) {
++        retainedContents[path] = this.state.fileContents[path];
++      }
++    }
++    this.state.entries = retainedEntries;
++    this.state.fileContents = retainedContents;
++    this.state.favouritePaths = this.state.favouritePaths.filter(
++      (path: string) => !coveredBy(path, selectedPaths),
++    );
++    this.commitAndPublish();
++  }
++
++renamePath(oldPath: string, requestedName: string): void {
++    const newName: string = requestedName.trim();
++    if (newName.length > 0 && newName.indexOf('/') < 0) {
++      const newPath: string = joinedPath(parentPath(oldPath), newName);
++      for (let index: number = 0; index < this.state.entries.length; index++) {
++        const entry: FsEntry = this.state.entries[index];
++        const retargeted: string = retargetPath(entry.path, oldPath, newPath);
++        if (retargeted !== entry.path) {
++          entry.path = retargeted;
++          if (retargeted === newPath) {
++            entry.name = newName;
++          }
++        }
++      }
++      this.retargetOwnedPaths(oldPath, newPath);
++    }
++    this.commitAndPublish();
++  }
++
++addFavourites(selectedPaths: string[]): void {
++    const favourites: string[] = this.state.favouritePaths.slice();
++    for (let index: number = 0; index < selectedPaths.length; index++) {
++      if (!favourites.includes(selectedPaths[index])) {
++        favourites.push(selectedPaths[index]);
++      }
++    }
++    this.state.favouritePaths = favourites;
++    this.commitAndPublish();
++  }
++
++setFolderSortMode(folder: string, mode: string): void {
++    if (mode === SORT_NAME_ASCENDING || mode === SORT_MODIFIED_DESCENDING) {
++      this.state.folderSortModes[folder] = mode;
++    }
++    this.commitAndPublish();
++  }
++
++movePaths(selectedPaths: string[], destination: string): void {
++    for (let selectedIndex: number = 0; selectedIndex < selectedPaths.length; selectedIndex++) {
++      const oldPath: string = selectedPaths[selectedIndex];
++      if (oldPath === destination || destination.startsWith(oldPath + '/')) {
++        continue;
++      }
++      const newPath: string = joinedPath(destination, baseName(oldPath));
++      for (let entryIndex: number = 0; entryIndex < this.state.entries.length; entryIndex++) {
++        const entry: FsEntry = this.state.entries[entryIndex];
++        entry.path = retargetPath(entry.path, oldPath, newPath);
++      }
++      this.retargetOwnedPaths(oldPath, newPath);
++    }
++    this.commitAndPublish();
++  }
++
++  private retargetOwnedPaths(oldPath: string, newPath: string): void {
++    const retargetedContents: Record<string, string> = {};
++    const contentPaths: string[] = Object.keys(this.state.fileContents);
++    for (let index: number = 0; index < contentPaths.length; index++) {
++      const path: string = contentPaths[index];
++      retargetedContents[retargetPath(path, oldPath, newPath)] = this.state.fileContents[path];
++    }
++    this.state.fileContents = retargetedContents;
++    this.state.favouritePaths = this.state.favouritePaths.map(
++      (path: string) => retargetPath(path, oldPath, newPath),
++    );
++  }
++}
++
++export const NotebookStore: NotebookStoreModel = new NotebookStoreModel();

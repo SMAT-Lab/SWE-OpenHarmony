@@ -1,0 +1,105 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 176803b34dd04f7efa777ae20454370da2b9b14a..df6d8eddcfcd64ac01c563909cc5aa049671c548 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -16,10 +16,13 @@ interface ChecklistItem {
+   checked: boolean
+ }
+ 
++PersistentStorage.persistProp('saved_notes_json', '')
++
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
++  @StorageLink('saved_notes_json') savedNotesJson: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+@@ -54,6 +57,10 @@ struct Index {
+   }
+ 
+   onBackPress(): boolean {
++    if (this.isEditor()) {
++      this.saveEditor()
++      return true
++    }
+     if (this.isLabelPicker()) {
+       this.closeLabelPicker()
+       return true
+@@ -775,7 +782,7 @@ struct Index {
+         .height(48)
+         .justifyContent(FlexAlign.Center)
+         .key('editor_back_save')
+-        .onClick(() => this.closeEditorShell())
++        .onClick(() => this.saveEditor())
+         Blank().layoutWeight(1)
+         Row() {
+           Image($r('app.media.pin'))
+@@ -1388,6 +1395,20 @@ struct Index {
+       return
+     }
+     this.seededMode = 'default'
++    if (this.savedNotesJson.length > 0) {
++      try {
++        const saved: NoteCard[] = JSON.parse(this.savedNotesJson) as NoteCard[]
++        if (saved.length > 0) {
++          this.notes = saved
++          if (this.labels.length === 0) {
++            this.labels = ['Work']
++          }
++          return
++        }
++      } catch (error) {
++        this.savedNotesJson = ''
++      }
++    }
+     if (this.notes.length === 0) {
+       const sampleText = this.makeTextNote(
+         'alpha', 'Sample Note Title', 'Sample note body alpha', 'notes')
+@@ -1881,7 +1902,16 @@ struct Index {
+       this.upsertNote(this.makeListNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'groceries', title, items, 'notes'))
+       this.setState('page_0021_notes_after_list_save')
+     } else {
+-      this.upsertNote(this.makeTextNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'alpha', title, this.editorBodyDraft, 'notes'))
++      const id = this.editingNoteId.length > 0 ? this.editingNoteId : 'alpha'
++      const existing = this.findNote(id)
++      if (existing) {
++        const updated = this.cloneNoteWith(existing, existing.folder, existing.color, existing.pinned, existing.labels)
++        updated.title = title
++        updated.body = this.editorBodyDraft
++        this.upsertNote(updated)
++      } else {
++        this.upsertNote(this.makeTextNote(id, title, this.editorBodyDraft, 'notes'))
++      }
+       this.setState('page_0016_notes_after_text_save')
+     }
+     this.editingNoteId = ''
+@@ -2137,7 +2167,26 @@ struct Index {
+   }
+ 
+   private upsertNote(next: NoteCard) {
+-    return
++    let updated: NoteCard[] = []
++    let replaced = false
++    this.notes.forEach((note: NoteCard) => {
++      if (note.id === next.id) {
++        updated = updated.concat([next])
++        replaced = true
++      } else {
++        updated = updated.concat([note])
++      }
++    })
++    if (!replaced) {
++      updated = updated.concat([next])
++    }
++    this.notes = updated
++    this.persistNotes()
++  }
++
++  private persistNotes() {
++    this.savedNotesJson = JSON.stringify(this.notes)
++    AppStorage.setOrCreate('saved_notes_json', this.savedNotesJson)
+   }
+ 
+   private moveNote(id: string, folder: string) {

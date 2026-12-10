@@ -1,0 +1,126 @@
+diff --git a/entry/src/main/ets/components/MyExpensesShell.ets b/entry/src/main/ets/components/MyExpensesShell.ets
+index b365343a5d5bbd708bfc289dbc8ed1b08f1c3dc7..7c1a49b1af05af017785d523e1bc507914c9a390 100644
+--- a/entry/src/main/ets/components/MyExpensesShell.ets
++++ b/entry/src/main/ets/components/MyExpensesShell.ets
+@@ -742,6 +742,21 @@ struct BusinessHomePage {
+ 
+   private selectVisibleAccount(name: string): void {
+     this.onAccount(name);
++    this.localActiveAccountName = name;
++    this.localBalance = '';
++    for (let i = 0; i < this.accounts.length; i++) {
++      if (this.accounts[i].name === name) {
++        this.localBalance = this.accounts[i].balance;
++        break;
++      }
++    }
++    const selected: TransactionRecord[] = [];
++    for (let i = 0; i < this.transactions.length; i++) {
++      if (this.transactions[i].account === name) {
++        selected.push(this.transactions[i]);
++      }
++    }
++    this.localTransactions = selected;
+   }
+ 
+   private setSignals(first: string, second: string = '', third: string = ''): void {
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index 8c1fb7029003d62a3add2153d2fa2ac1422d9288..ef4a6e49de3357a53a17fce275b0c4445018dba9 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -263,8 +263,14 @@ export class MyExpensesStore {
+   }
+ 
+   selectAccount(name: string): void {
+-    // Account selection transition intentionally excised.
+-    this.signalLabels = [];
++    for (let i = 0; i < this.accounts.length; i++) {
++      if (this.accounts[i].name === name) {
++        this.activeAccountName = name;
++        this.signalLabels = [];
++        this.persistAccountState();
++        return;
++      }
++    }
+   }
+ 
+   openNewAccount(): void {
+@@ -282,11 +288,61 @@ export class MyExpensesStore {
+   }
+ 
+   saveAccountForm(): void {
+-    // Account create/edit transition intentionally excised.
++    const label: string = this.accountDraftLabel.trim();
++    if (label.length === 0) {
++      return;
++    }
++    if (this.route === 'account_edit') {
++      const oldName: string = this.activeAccountName;
++      for (let i = 0; i < this.accounts.length; i++) {
++        if (this.accounts[i].name === oldName) {
++          this.accounts[i] = { name: label, currency: this.accounts[i].currency, balance: this.accounts[i].balance };
++          break;
++        }
++      }
++      this.activeAccountName = 'Budget Book';
++    } else {
++      let exists: boolean = false;
++      for (let i = 0; i < this.accounts.length; i++) {
++        if (this.accounts[i].name === label) {
++          exists = true;
++          break;
++        }
++      }
++      if (!exists) {
++        this.accounts.push({ name: label, currency: 'USD', balance: '0.00' });
++        this.activeAccountName = label;
++      }
++    }
++    this.route = 'accounts';
++    this.signalLabels = [];
++    this.persistAccountState();
+   }
+ 
+   applyDeleteAccount(): void {
+-    // Account deletion transition intentionally excised.
++    if (this.accounts.length <= 1) {
++      this.route = 'accounts';
++      return;
++    }
++    const deletedName: string = this.activeAccountName;
++    const remaining: AccountRecord[] = [];
++    for (let i = 0; i < this.accounts.length; i++) {
++      if (this.accounts[i].name !== deletedName) {
++        remaining.push(this.accounts[i]);
++      }
++    }
++    this.accounts = remaining;
++    const remainingTransactions: TransactionRecord[] = [];
++    for (let i = 0; i < this.transactions.length; i++) {
++      if (this.transactions[i].account !== deletedName) {
++        remainingTransactions.push(this.transactions[i]);
++      }
++    }
++    this.transactions = remainingTransactions;
++    this.activeAccountName = this.accounts[0].name;
++    this.route = 'accounts';
++    this.signalLabels = [];
++    this.persistAccountState();
+   }
+ 
+   setAccountDraftLabel(label: string): void {
+@@ -294,7 +350,13 @@ export class MyExpensesStore {
+   }
+ 
+   getActiveTransactions(): TransactionRecord[] {
+-    return this.transactions.slice();
++    const result: TransactionRecord[] = [];
++    for (let i = 0; i < this.transactions.length; i++) {
++      if (this.transactions[i].account === this.activeAccountName) {
++        result.push(this.transactions[i]);
++      }
++    }
++    return result;
+   }
+ 
+   openNewTransaction(): void {

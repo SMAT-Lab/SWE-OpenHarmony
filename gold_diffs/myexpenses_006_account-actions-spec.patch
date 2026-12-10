@@ -1,0 +1,163 @@
+diff --git a/entry/src/main/ets/components/MyExpensesShell.ets b/entry/src/main/ets/components/MyExpensesShell.ets
+index 40bc57e..a5d6953 100644
+--- a/entry/src/main/ets/components/MyExpensesShell.ets
++++ b/entry/src/main/ets/components/MyExpensesShell.ets
+@@ -73,11 +73,14 @@ export struct MyExpensesShell {
+   @State reportPeriods: string[] = [];
+   @State activeReportPeriod: string = '';
+   @State selectedBusinessLabel: string = '';
++  @State budgetAmountDraft: string = '';
+   @State signal0: string = '';
+   @State signal1: string = '';
+   @State signal2: string = '';
+ 
+   aboutToAppear() {
++    PersistentStorage.persistProp('budgetGroceriesMonthlyAmount', '300.00');
++    PersistentStorage.persistProp('budgetTravelWeeklyAmount', '75.00');
+     this.consumeLaunchParams();
+   }
+ 
+@@ -89,9 +92,19 @@ export struct MyExpensesShell {
+     this.launchSequence = params.sequence;
+     if (params.fixture.length > 0) {
+       this.store.resetToProfile(params.fixture, params.surface);
++    } else if (params.surface === 'budgets') {
++      this.store.resetToProfile('budgeting', params.surface);
+     } else if (params.surface.length > 0) {
+       this.store.openSurface(params.surface);
+     }
++    if (this.store.profileName === 'budgeting') {
++      const groceriesAmount: string = AppStorage.get<string>('budgetGroceriesMonthlyAmount') ?? '300.00';
++      const travelAmount: string = AppStorage.get<string>('budgetTravelWeeklyAmount') ?? '75.00';
++      this.store.hydrateBudgetAmounts(groceriesAmount, travelAmount);
++      if (params.surface === 'budgets') {
++        this.store.openSurface('budgets');
++      }
++    }
+     this.syncFromStore();
+   }
+ 
+@@ -118,6 +131,14 @@ export struct MyExpensesShell {
+     this.reportPeriods = this.store.reportPeriods.slice();
+     this.activeReportPeriod = this.store.activeReportPeriod;
+     this.selectedBusinessLabel = this.store.selectedBusinessLabel;
++    if (this.store.route === 'budget_detail') {
++      for (let i = 0; i < this.store.budgets.length; i++) {
++        if (this.store.budgets[i].title === this.store.selectedBusinessLabel) {
++          this.budgetAmountDraft = this.store.budgets[i].amount;
++          break;
++        }
++      }
++    }
+     this.signal0 = this.store.signalLabels.length > 0 ? this.store.signalLabels[0] : '';
+     this.signal1 = this.store.signalLabels.length > 1 ? this.store.signalLabels[1] : '';
+     this.signal2 = this.store.signalLabels.length > 2 ? this.store.signalLabels[2] : '';
+@@ -295,7 +316,20 @@ export struct MyExpensesShell {
+         BusinessBudgetDetailPage({
+           budgets: this.budgets,
+           selectedTitle: this.selectedBusinessLabel,
+-          onSave: () => this.dispatch(() => this.store.saveBudget()),
++          amount: this.budgetAmountDraft,
++          onAmountChange: (value: string) => {
++            this.budgetAmountDraft = value;
++            this.store.updateBudgetAmount(value);
++          },
++          onSave: (value: string) => this.dispatch(() => {
++            const persistedAmount: string = this.store.selectedBudgetAmount();
++            this.store.saveBudget(persistedAmount);
++            if (this.selectedBusinessLabel === 'Groceries Monthly') {
++              AppStorage.setOrCreate<string>('budgetGroceriesMonthlyAmount', persistedAmount);
++            } else if (this.selectedBusinessLabel === 'Travel Weekly') {
++              AppStorage.setOrCreate<string>('budgetTravelWeeklyAmount', persistedAmount);
++            }
++          }),
+           onBack: () => this.dispatch(() => this.store.openSurface('budgets'))
+         });
+       } else if (this.currentRoute === 'templates') {
+@@ -1269,7 +1303,9 @@ struct BusinessBudgetsPage {
+ struct BusinessBudgetDetailPage {
+   budgets: BudgetRecord[] = [];
+   selectedTitle: string = '';
+-  onSave: () => void = () => {};
++  amount: string = '';
++  onAmountChange: (value: string) => void = (value: string) => {};
++  onSave: (value: string) => void = (value: string) => {};
+   onBack: () => void = () => {};
+ 
+   build() {
+@@ -1279,14 +1315,14 @@ struct BusinessBudgetDetailPage {
+         ForEach(this.budgets, (budget: BudgetRecord) => {
+           if (budget.title === this.selectedTitle) {
+             Text(budget.title).fontSize(20).fontWeight(FontWeight.Medium).fontColor(TEXT).width('100%')
+-            OutlinedTextField({ label: 'Amount', value: budget.amount })
++            OutlinedTextField({ label: 'Amount', value: this.amount, onValueChange: this.onAmountChange })
+             Text('Category').fontSize(14).fontColor(SECONDARY).width('100%')
+             Text(budget.category).fontSize(17).fontColor(TEXT).width('100%')
+             Text('Account').fontSize(14).fontColor(SECONDARY).width('100%')
+             Text(budget.account).fontSize(17).fontColor(TEXT).width('100%')
+             Text('Filter').fontSize(14).fontColor(SECONDARY).width('100%')
+             Text(budget.filter).fontSize(17).fontColor(TEXT).width('100%')
+-            ActionText({ label: 'Save', onTap: this.onSave })
++            ActionText({ label: 'Save', onTap: () => this.onSave(this.amount) })
+           }
+         }, (budget: BudgetRecord) => budget.title)
+       }
+@@ -1776,6 +1812,7 @@ struct MaterialOffSwitch {
+ struct OutlinedTextField {
+   label: string = '';
+   value: string = '';
++  onValueChange: (value: string) => void = (value: string) => {};
+   @State fieldValue: string = '';
+ 
+   aboutToAppear() {
+@@ -1794,6 +1831,7 @@ struct OutlinedTextField {
+           .layoutWeight(1)
+           .onChange((value: string) => {
+             this.fieldValue = value;
++            this.onValueChange(value);
+           })
+       }
+       .height(58)
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index fa43c08..3ee2cf8 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -317,7 +317,37 @@ export class MyExpensesStore {
+     }
+   }
+ 
+-  saveBudget(): void {
++  hydrateBudgetAmounts(groceriesAmount: string, travelAmount: string): void {
++    for (let i = 0; i < this.budgets.length; i++) {
++      if (this.budgets[i].title === 'Groceries Monthly') {
++        this.budgets[i].amount = groceriesAmount;
++      } else if (this.budgets[i].title === 'Travel Weekly') {
++        this.budgets[i].amount = travelAmount;
++      }
++    }
++  }
++
++  updateBudgetAmount(amount: string): void {
++    for (let i = 0; i < this.budgets.length; i++) {
++      if (this.budgets[i].title === this.selectedBusinessLabel) {
++        this.budgets[i].amount = amount;
++        break;
++      }
++    }
++  }
++
++  selectedBudgetAmount(): string {
++    for (let i = 0; i < this.budgets.length; i++) {
++      if (this.budgets[i].title === this.selectedBusinessLabel) {
++        return this.budgets[i].amount;
++      }
++    }
++    return '';
++  }
++
++  saveBudget(amount: string): void {
++    this.updateBudgetAmount(amount);
++    this.route = 'budgets';
+   }
+ 
+   openTemplatePlanner(label: string): void {

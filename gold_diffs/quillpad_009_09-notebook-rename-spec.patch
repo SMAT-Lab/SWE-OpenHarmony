@@ -1,0 +1,108 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483a..5f9f1f3 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -22,10 +22,10 @@ export default class EntryAbility extends UIAbility {
+     this.applyState(want);
+   }
+ 
+-  private applyState(want: Want): void {
++  private async applyState(want: Want): Promise<void> {
+     const params = want.parameters as Record<string, Object> | undefined;
+     const state = AppState.getInstance();
+-    state.init(params === undefined ? null : params);
++    await state.init(this.context, params === undefined ? null : params);
+   }
+ 
+   onDestroy(): void {
+diff --git a/entry/src/main/ets/pages_feature/SettingsPage.ets b/entry/src/main/ets/pages_feature/SettingsPage.ets
+index d1e0fd0..9c7fdab 100644
+--- a/entry/src/main/ets/pages_feature/SettingsPage.ets
++++ b/entry/src/main/ets/pages_feature/SettingsPage.ets
+@@ -328,8 +328,7 @@ export struct SettingsPage {
+         }
+         .key('settings_choice_' + c.label)
+         .width('100%').height(56).alignItems(VerticalAlign.Center)
+-        // Picker choices are inert UI-shell affordances: close only.
+-        .onClick(() => this.go('settings_main_top'))
++        .onClick(() => onPick(c.label))
+       }, (c: ChoiceItem) => c.label)
+     }
+     .width('100%')
+@@ -453,7 +452,10 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_backup_strategy_choice') {
+         DialogCard({ title: 'Backup strategy for attachments', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.backupStrategyChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.backupStrategyChoices(), (label: string) => {
++            this.app().setPref('backupStrategy', label);
++            this.go('settings_main_top');
++          }) },
+           actions: () => { this.doneAction() } })
+       }
+     }
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..9699078 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -1,3 +1,5 @@
++import { common } from '@kit.AbilityKit';
++import { preferences } from '@kit.ArkData';
+ import { Note, Notebook, TagItem, NoteColor, Task } from '../model/Data';
+ import { NOTES, ARCHIVED_NOTES, TRASHED_NOTES, NOTEBOOKS, TAGS } from '../model/Seed';
+ 
+@@ -130,6 +132,8 @@ const VERSION_KEY = 'qp_notes_version';
+ const NOTEBOOKS_KEY = 'qp_notebooks';
+ const TAGS_KEY = 'qp_tags';
+ const PREFS_KEY = 'qp_prefs';
++const BACKUP_STRATEGY_KEY = 'qp_backup_strategy';
++const PREFS_STORE_NAME = 'quillpad_settings';
+ const TOAST_KEY = 'qp_toast';
+ const ROUTE_KEY = 'qp_route';
+ const SELECTED_KEY = 'qp_selected';
+@@ -160,6 +164,8 @@ export class AppState {
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
+ 
++  private prefsStore: preferences.Preferences | null = null;
++
+   private constructor() {}
+ 
+   static getInstance(): AppState {
+@@ -171,8 +177,15 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
+-  init(wantParams: Record<string, Object> | null): void {
++  async init(context: common.UIAbilityContext, wantParams: Record<string, Object> | null): Promise<void> {
+     this.applySeed();
++    this.prefsStore = await preferences.getPreferences(context, PREFS_STORE_NAME);
++    const storedBackupStrategy = await this.prefsStore.get(
++      BACKUP_STRATEGY_KEY, BackupStrategy.Everything) as string;
++    if (storedBackupStrategy === BackupStrategy.Everything ||
++      storedBackupStrategy === BackupStrategy.SkipAttachments) {
++      this.prefs.backupStrategy = storedBackupStrategy as BackupStrategy;
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+@@ -286,7 +299,18 @@ export class AppState {
+   // Mutations
+   // ---------------------------------------------------------------
+   setPref(name: string, value: string, publish: boolean = true): void {
+-    this.refreshAfterAction();
++    if (name === 'backupStrategy' &&
++      (value === BackupStrategy.Everything || value === BackupStrategy.SkipAttachments)) {
++      this.prefs.backupStrategy = value as BackupStrategy;
++      if (this.prefsStore !== null) {
++        this.prefsStore.put(BACKUP_STRATEGY_KEY, value).then(() => {
++          this.prefsStore?.flush();
++        });
++      }
++    }
++    if (publish) {
++      this.refreshAfterAction();
++    }
+   }
+ 
+   private refreshAfterAction(message: string = 'Action recorded'): void {

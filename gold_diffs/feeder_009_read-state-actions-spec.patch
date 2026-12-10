@@ -1,0 +1,73 @@
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 5af7c02e8991f08678e52f2ca34789b925279426..88942f3f2a18535f6c4603eb818c7f5c4772dc8f 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -700,6 +700,8 @@ struct FeedList {
+         Column() {
+         this.OverflowItem('Mark all as read', async () => {
+           this.overflowVisible = false
++          await ArticleRepository.getInstance().markAllRead(this.currentFeedId)
++          await this.loadData()
+         })
+ 
+         this.OverflowItem('Sync current feed', async () => {
+@@ -793,6 +795,8 @@ struct FeedList {
+       .position({ x: '85%', y: '90%' })
+       .key('fab_mark_read')
+       .onClick(async () => {
++        await ArticleRepository.getInstance().markAllRead(this.currentFeedId)
++        await this.loadData()
+       })
+     }
+   }
+@@ -854,7 +858,17 @@ struct FeedList {
+           .layoutWeight(1)
+           .enabled(this.selectedFeedIdsForDelete.size > 0)
+           .onClick(async () => {
++            const deletedFeedIds = Array.from(this.selectedFeedIdsForDelete)
++            await FeedRepository.getInstance().deleteFeedsByIds(deletedFeedIds)
++            if (deletedFeedIds.includes(this.currentFeedId)) {
++              this.currentFeedId = 0
++              AppStorage.setOrCreate('currentFeedId', 0)
++              this.currentFeedTitle = 'All Feeds'
++              this.selectedDrawerIndex = 0
++            }
++            this.selectedFeedIdsForDelete = new Set()
+             this.deleteDialogVisible = false
++            await this.loadData()
+           })
+       }
+       .width('100%')
+diff --git a/entry/src/main/ets/repository/FeedRepository.ets b/entry/src/main/ets/repository/FeedRepository.ets
+index fc908e803de1f72c9b0cdfad1bdef22f02808f5e..f8d38e86dce4a065a47805db6973ddd7fe160ad9 100644
+--- a/entry/src/main/ets/repository/FeedRepository.ets
++++ b/entry/src/main/ets/repository/FeedRepository.ets
+@@ -70,13 +70,24 @@ export class FeedRepository {
+   }
+ 
+   async deleteFeed(feedId: number): Promise<number> {
+-  // Public shell stub: delete-feed mutation is intentionally absent.
+-    return 0
++    const store = this.getStore()
++    const articlePredicates = new relationalStore.RdbPredicates('feed_items')
++    articlePredicates.equalTo('feed_id', feedId)
++    await store.delete(articlePredicates)
++
++    const feedPredicates = new relationalStore.RdbPredicates('feeds')
++    feedPredicates.equalTo('id', feedId)
++    const deleted = await store.delete(feedPredicates)
++    hilog.info(DOMAIN, TAG, 'Deleted feed %{public}d and its articles', feedId)
++    return deleted
+   }
+ 
+   async deleteFeedsByIds(feedIds: number[]): Promise<number> {
+-  // Public shell stub: delete-feed mutation is intentionally absent.
+-    return 0
++    let deleted = 0
++    for (const feedId of feedIds) {
++      deleted += await this.deleteFeed(feedId)
++    }
++    return deleted
+   }
+ 
+   async getAllFeeds(): Promise<FeedRow[]> {

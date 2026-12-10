@@ -1,0 +1,116 @@
+diff --git a/entry/src/main/ets/pages/ArticleReader.ets b/entry/src/main/ets/pages/ArticleReader.ets
+index ae3ae5c7ea74f5c07c7f2dce539488ee153a8f1a..37641b5700c6ae850aaa9de50f0ce733b2a80063 100644
+--- a/entry/src/main/ets/pages/ArticleReader.ets
++++ b/entry/src/main/ets/pages/ArticleReader.ets
+@@ -217,12 +217,15 @@ struct ArticleReader {
+         this.overflowVisible = false
+       })
+ 
+-      // These entries are presentation-only in the inert public UI shell.
+       this.OverflowMenuItem(this.isRead ? 'Mark as unread' : 'Mark as read', async () => {
+         this.overflowVisible = false
+       })
+ 
+-      this.OverflowMenuItem('Save article', () => {
++      this.OverflowMenuItem(this.isBookmarked ? 'Unsave article' : 'Save article', async () => {
++        this.isBookmarked = await ArticleRepository.getInstance().toggleBookmark(this.articleId)
++        if (this.article !== null) {
++          this.article.bookmarked = this.isBookmarked
++        }
+         this.overflowVisible = false
+       })
+     }
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 5af7c02e8991f08678e52f2ca34789b925279426..1701e8e3b19deaea12562b1cb4184a405952aac3 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -44,6 +44,7 @@ struct FeedList {
+   @State opmlUnavailableAction: string = ''
+   @State selectedFeedIdsForDelete: Set<number> = new Set()
+   @State selectedFeedIdForEdit: number = 0
++  @State selectedArticleIdForContext: number = 0
+ 
+   async aboutToAppear() {
+     // Wait for database to be ready before loading data
+@@ -463,6 +464,7 @@ struct FeedList {
+     .gesture(
+       LongPressGesture({ repeat: false, duration: 500 })
+         .onAction(() => {
++          this.selectedArticleIdForContext = article.id
+           this.articleContextMenuVisible = true
+           this.overflowVisible = false
+         })
+@@ -911,13 +913,18 @@ struct FeedList {
+     .shadow({ radius: 16, color: '#33000000' })
+   }
+ 
+-  // === Presentation-only dialogs and context actions ===
++  // === Dialogs and context actions ===
+   @Builder
+   ArticleContextMenu() {
+     Column() {
+-      this.ContextMenuItem('Mark Above as Read')
+-      this.ContextMenuItem('Mark Below as Read')
+-      this.ContextMenuItem('Toggle Bookmark')
++      this.ContextMenuItem('Mark Above as Read', async () => {})
++      this.ContextMenuItem('Mark Below as Read', async () => {})
++      this.ContextMenuItem('Toggle Bookmark', async () => {
++        if (this.selectedArticleIdForContext > 0) {
++          await ArticleRepository.getInstance().toggleBookmark(this.selectedArticleIdForContext)
++          await this.loadArticles()
++        }
++      })
+     }
+     .width(260)
+     .backgroundColor('#ffffff')
+@@ -928,7 +935,7 @@ struct FeedList {
+   }
+ 
+   @Builder
+-  ContextMenuItem(label: string) {
++  ContextMenuItem(label: string, action: () => Promise<void>) {
+     Row() {
+       Text(label)
+         .fontSize(16)
+@@ -938,8 +945,8 @@ struct FeedList {
+     .width('100%')
+     .height(48)
+     .padding({ left: 16, right: 16 })
+-    .onClick(() => {
+-      // A shell action may only dismiss its own presentation.
++    .onClick(async () => {
++      await action()
+       this.articleContextMenuVisible = false
+     })
+   }
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce567ff49470af97fe15cc8e8c118acc67a02..0221cae899fff2f182bcb4aae32b5d737a400fa2 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -162,12 +162,23 @@ export class ArticleRepository {
+   }
+ 
+   async toggleBookmark(articleId: number): Promise<boolean> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
+-    return false
++    const article = await this.getArticleById(articleId)
++    if (article === null) {
++      return false
++    }
++    const bookmarked = !article.bookmarked
++    await this.setBookmarked(articleId, bookmarked)
++    return bookmarked
+   }
+ 
+   async setBookmarked(articleId: number, bookmarked: boolean): Promise<void> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
++    const store = this.getStore()
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('id', articleId)
++    const values: relationalStore.ValuesBucket = {
++      bookmarked: bookmarked ? 1 : 0,
++    }
++    await store.update(values, predicates)
+   }
+ 
+   async toggleReadStatus(articleId: number): Promise<boolean> {

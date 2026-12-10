@@ -1,0 +1,334 @@
+diff --git a/entry/src/main/ets/components/Overlays.ets b/entry/src/main/ets/components/Overlays.ets
+index ecd2d8b..58839df 100644
+--- a/entry/src/main/ets/components/Overlays.ets
++++ b/entry/src/main/ets/components/Overlays.ets
+@@ -6,6 +6,7 @@ export interface MenuRow {
+   trailing?: 'none' | 'radio' | 'checkbox';
+   checked?: boolean;
+   enabled?: boolean;
++  keyId?: string;
+ }
+ 
+ @Component
+@@ -90,7 +91,7 @@ export struct PopupMenu {
+     }
+     .width('100%')
+     .height(this.rowHeight)
+-    .key('menu_action_' + r.label)
++    .key(r.keyId !== undefined ? r.keyId : 'menu_action_' + r.label)
+     .enabled(r.enabled !== false)
+     .backgroundColor('#FFFFFF')
+     .borderRadius(0)
+@@ -248,6 +249,8 @@ export struct BottomSheet {
+         }
+         .width('100%')
+         .height(this.rowHeight)
++        .key(r.label === 'Hide' ? 'hide' :
++          (r.keyId !== undefined ? r.keyId : 'menu_action_' + r.label))
+         .backgroundColor('#FFFFFF')
+         .borderRadius(0)
+         .padding(0)
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483a..aadc728 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -6,6 +6,8 @@ import { AppState } from '../state/AppState';
+ const DOMAIN = 0x0000;
+ 
+ export default class EntryAbility extends UIAbility {
++  private stateReady: Promise<void> = Promise.resolve();
++
+   // Keep the public benchmark fixture deterministic in light color mode.
+   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+     try {
+@@ -13,19 +15,19 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+     }
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+   }
+ 
+   // Applies optional public route and preference launch parameters.
+   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+   }
+ 
+-  private applyState(want: Want): void {
++  private async applyState(want: Want): Promise<void> {
+     const params = want.parameters as Record<string, Object> | undefined;
+     const state = AppState.getInstance();
+-    state.init(params === undefined ? null : params);
++    await state.init(this.context, params === undefined ? null : params);
+   }
+ 
+   onDestroy(): void {
+@@ -35,12 +37,16 @@ export default class EntryAbility extends UIAbility {
+   onWindowStageCreate(windowStage: window.WindowStage): void {
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+ 
+-    windowStage.loadContent('pages/Index', (err) => {
+-      if (err.code) {
+-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
+-        return;
+-      }
+-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++    this.stateReady.then(() => {
++      windowStage.loadContent('pages/Index', (err) => {
++        if (err.code) {
++          hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
++          return;
++        }
++        hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++      });
++    }).catch((err: Object) => {
++      hilog.error(DOMAIN, 'testTag', 'Failed to initialize state. Cause: %{public}s', JSON.stringify(err));
+     });
+   }
+ 
+diff --git a/entry/src/main/ets/pages_feature/SettingsPage.ets b/entry/src/main/ets/pages_feature/SettingsPage.ets
+index d1e0fd0..de0809b 100644
+--- a/entry/src/main/ets/pages_feature/SettingsPage.ets
++++ b/entry/src/main/ets/pages_feature/SettingsPage.ets
+@@ -328,8 +328,10 @@ export struct SettingsPage {
+         }
+         .key('settings_choice_' + c.label)
+         .width('100%').height(56).alignItems(VerticalAlign.Center)
+-        // Picker choices are inert UI-shell affordances: close only.
+-        .onClick(() => this.go('settings_main_top'))
++        .onClick(() => {
++          onPick(c.label);
++          this.go('settings_main_top');
++        })
+       }, (c: ChoiceItem) => c.label)
+     }
+     .width('100%')
+@@ -448,7 +450,9 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_deletion_time_choice') {
+         DialogCard({ title: 'Delete notes in bin', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.deletionTimeChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.deletionTimeChoices(), (label: string) => {
++            this.app().setPref('deletionTime', label);
++          }) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_backup_strategy_choice') {
+diff --git a/entry/src/main/ets/pages_feature/TrashPage.ets b/entry/src/main/ets/pages_feature/TrashPage.ets
+index 619dab5..b216bd6 100644
+--- a/entry/src/main/ets/pages_feature/TrashPage.ets
++++ b/entry/src/main/ets/pages_feature/TrashPage.ets
+@@ -31,18 +31,17 @@ export struct TrashPage {
+   // UI-shell-only presentation state; actions never alter the seeded bin.
+   @State private selectedCount: number = 0;
+   @State private showHidden: boolean = false;
+-  @State private hiddenNoteId: number = -1;
+   @State private contextNoteId: number = 8;
+ 
+   private app(): AppState { return AppState.getInstance(); }
+ 
+   private retentionLabel(): string {
+-    return 'After 7 days';
++    return this.app().prefs.deletionTime;
+   }
+ 
+   private notesList(): Note[] {
+     return this.app().trashedNotes().filter((n: Note) => {
+-      return this.showHidden || n.id !== this.hiddenNoteId;
++      return this.showHidden || n.hidden !== true;
+     });
+   }
+ 
+@@ -50,7 +49,7 @@ export struct TrashPage {
+     return [
+       { label: 'Restore', icon: $r('app.media.ic_restore') },
+       { label: 'Delete permanently', icon: $r('app.media.ic_bin') },
+-      { label: 'Show / Hide', icon: $r('app.media.ic_hidden') },
++      { label: 'Hide', icon: $r('app.media.ic_hidden') },
+       { label: 'Export', icon: $r('app.media.ic_export_note') },
+       { label: 'Share', icon: $r('app.media.ic_share') },
+       { label: 'Select more…', icon: $r('app.media.ic_select_more') },
+@@ -79,16 +78,23 @@ export struct TrashPage {
+       return;
+     }
+     if (label === 'Show hidden notes') this.showHidden = !this.showHidden;
+-    // Select All is a reachable shell control; changing the selected record set
+-    // is scored business behavior and remains excised.
++    if (label === 'Select All') this.selectAllVisible();
+     this.go(this.selectedCount > 0 ? 'trash_selection' : 'trash_populated');
+   }
+ 
+   private handleContext(label: string): void {
+-    // Restore/delete are inert shell affordances. Only Hide changes what this
+-    // page renders, and even that state is discarded with the page instance.
+-    if (label === 'Show / Hide') this.hiddenNoteId = this.contextNoteId;
+-    if (label === 'Select more…') this.selectedCount = 1;
++    if (label === 'Restore') {
++      this.app().restoreNote(this.contextNoteId);
++      this.selectedCount = 0;
++    } else if (label === 'Delete permanently') {
++      this.app().deleteNotePermanently(this.contextNoteId);
++      this.selectedCount = 0;
++    } else if (label === 'Hide') {
++      this.app().toggleHidden(this.contextNoteId);
++      this.selectedCount = 0;
++    } else if (label === 'Select more…') {
++      this.selectedCount = 1;
++    }
+     this.go(this.selectedCount > 0 ? 'trash_selection' : 'trash_populated');
+   }
+ 
+@@ -214,6 +220,7 @@ export struct TrashPage {
+           .layoutWeight(1)
+           .justifyContent(FlexAlign.Center)
+           IconButton({ icon: $r('app.media.ic_restore'), tint: Style.textPrimary, onTap: () => {
++            this.app().restoreNote(this.contextNoteId);
+             this.go('trash_populated');
+           } })
+           this.overflowButton(() => this.go('trash_context'))
+@@ -250,6 +257,7 @@ export struct TrashPage {
+           .fontSize(16).fontColor(Style.accent).fontWeight(FontWeight.Medium)
+           .margin({ left: 16 })
+           .onClick(() => {
++            this.app().restoreNote(this.contextNoteId);
+             this.go('trash_populated');
+           })
+       }
+@@ -295,7 +303,10 @@ export struct TrashPage {
+       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+       .margin({ left: 8 })
+       .key('dialog_yes')
+-      .onClick(() => this.go('trash_populated'))
++      .onClick(() => {
++        this.app().emptyBin();
++        this.go('trash_populated');
++      })
+   }
+ 
+   build() {
+@@ -324,7 +335,7 @@ export struct TrashPage {
+             onPick: (index: number) => this.handleOverflow(this.overflowRows()[index].label),
+             onDismiss: () => this.go(this.selectedCount > 0 ? 'trash_selection' : 'trash_populated') })
+         }
+-        if (this.state === 'trash_context') {
++        if (this.state === 'trash_context' && this.selectedCount === 0) {
+           BottomSheet({ header: this.contextNote().title, rows: this.contextRows(),
+             onPick: (index: number) => this.handleContext(this.contextRows()[index].label),
+             onDismiss: () => this.go('trash_populated') })
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..5e197fe 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -1,5 +1,8 @@
+ import { Note, Notebook, TagItem, NoteColor, Task } from '../model/Data';
+ import { NOTES, ARCHIVED_NOTES, TRASHED_NOTES, NOTEBOOKS, TAGS } from '../model/Seed';
++import { preferences } from '@kit.ArkData';
++
++const SAVED_STATE_KEY = 'qp_trash_state';
+ 
+ // Quillpad app-wide state container.
+ //
+@@ -159,6 +162,7 @@ export class AppState {
+ 
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
++  private stateStore: preferences.Preferences | null = null;
+ 
+   private constructor() {}
+ 
+@@ -171,12 +175,28 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
+-  init(wantParams: Record<string, Object> | null): void {
++  async init(context: Context, wantParams: Record<string, Object> | null): Promise<void> {
+     this.applySeed();
++    this.stateStore = await preferences.getPreferences(context, 'quillpad_trash');
++    const saved: string = await this.stateStore.get(SAVED_STATE_KEY, '') as string;
++    if (saved.length > 0) {
++      const parts: string[] = saved.split('\n');
++      const restored: Note[] = JSON.parse(parts[0]) as Note[];
++      if (restored.length > 0 || parts[0] === '[]') this.notes = restored;
++      if (parts.length > 1) this.prefs.deletionTime = parts[1] as DeletionTime;
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+ 
++  private async persistState(): Promise<void> {
++    if (this.stateStore !== null) {
++      await this.stateStore.put(SAVED_STATE_KEY,
++        JSON.stringify(this.notes) + '\n' + this.prefs.deletionTime);
++      await this.stateStore.flush();
++    }
++  }
++
+   applySeed(): void {
+     this.notes = NOTES.map(cloneNote)
+       .concat(ARCHIVED_NOTES.map(cloneNote))
+@@ -286,7 +306,11 @@ export class AppState {
+   // Mutations
+   // ---------------------------------------------------------------
+   setPref(name: string, value: string, publish: boolean = true): void {
+-    this.refreshAfterAction();
++    if (name === 'deletionTime') {
++      this.prefs.deletionTime = value as DeletionTime;
++      this.persistState();
++    }
++    if (publish) this.bumpVersion();
+   }
+ 
+   private refreshAfterAction(message: string = 'Action recorded'): void {
+@@ -418,9 +442,17 @@ export class AppState {
+   }
+ 
+   // Public shell action entry points intentionally leave note data unchanged.
+-  updateNote(_id: number, _mut: (n: Note) => void): void { this.bumpVersion(); }
++  updateNote(id: number, mut: (n: Note) => void): void {
++    const note: Note | null = this.noteById(id);
++    if (note === null) return;
++    mut(note as Note);
++    this.persistState();
++    this.bumpVersion();
++  }
+   togglePinned(_id: number): void { this.bumpVersion(); }
+-  toggleHidden(_id: number): void { this.bumpVersion(); }
++  toggleHidden(id: number): void {
++    this.updateNote(id, (note: Note): void => { note.hidden = !note.hidden; });
++  }
+   toggleLocalOnly(_id: number): void { this.bumpVersion(); }
+   toggleMarkdown(_id: number): void { this.bumpVersion(); }
+   setNoteColor(_id: number, _color: NoteColor): void { this.bumpVersion(); }
+@@ -468,8 +500,29 @@ export class AppState {
+     return this.toast;
+   }
+ 
++  restoreNote(id: number): void {
++    const note: Note | null = this.noteById(id);
++    if (note === null) return;
++    (note as Note).deleted = false;
++    const index: number = this.notes.indexOf(note as Note);
++    if (index >= 0) {
++      this.notes.splice(index, 1);
++      this.notes.unshift(note as Note);
++    }
++    this.persistState();
++    this.bumpVersion();
++  }
++
++  deleteNotePermanently(id: number): void {
++    this.notes = this.notes.filter((note: Note): boolean => note.id !== id);
++    this.persistState();
++    this.bumpVersion();
++  }
++
+   emptyBin(): void {
+-    this.refreshAfterAction();
++    this.notes = this.notes.filter((note: Note): boolean => !note.deleted);
++    this.persistState();
++    this.bumpVersion();
+   }
+ 
+   duplicateSelected(): string {

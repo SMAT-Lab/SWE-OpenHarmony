@@ -1,0 +1,62 @@
+diff --git a/entry/src/main/ets/pages/EditorPage.ets b/entry/src/main/ets/pages/EditorPage.ets
+index bcde048..87e7c67 100644
+--- a/entry/src/main/ets/pages/EditorPage.ets
++++ b/entry/src/main/ets/pages/EditorPage.ets
+@@ -251,7 +251,7 @@ struct EditorPage {
+           Row() { Text('Share HTML source').fontSize(15).layoutWeight(1) }.width('100%').padding(12)
+             .key('action_share_html_source')
+           Row() { Text('Export PDF').fontSize(15).layoutWeight(1) }.width('100%').padding(12)
+-            .key('action_export_pdf').onClick(() => {})
++            .key('action_export_pdf').enabled(false)
+         }.width('100%').backgroundColor('#FFFFFF').border({ width: { bottom: 1 }, color: '#E0E0E0' })
+       }
+ 
+diff --git a/entry/src/main/ets/pages/MainPage.ets b/entry/src/main/ets/pages/MainPage.ets
+index 2773df8..46e8a96 100644
+--- a/entry/src/main/ets/pages/MainPage.ets
++++ b/entry/src/main/ets/pages/MainPage.ets
+@@ -218,7 +218,7 @@ struct MainPage {
+       Button('Fav').key('action_favourite').layoutWeight(1).height(40).fontSize(11)
+         .onClick(() => {})
+       Button('Shortcut').key('action_desktop_shortcut').layoutWeight(1).height(40).fontSize(10)
+-        .onClick(() => {})
++        .enabled(false)
+     }
+     .width('100%')
+     .height(48)
+diff --git a/entry/src/main/ets/pages/PermissionPage.ets b/entry/src/main/ets/pages/PermissionPage.ets
+index b1f4db2..7daf27c 100644
+--- a/entry/src/main/ets/pages/PermissionPage.ets
++++ b/entry/src/main/ets/pages/PermissionPage.ets
+@@ -25,9 +25,8 @@ struct PermissionPage {
+           })
+         Button('Exit').backgroundColor('#FFFFFF').fontColor('#1976D2').key('spa_exit').margin({ left: 12 })
+           .onClick(() => {
+-            // Public Base stub deliberately lacks the scored fail-closed outcome.
+-            AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.MAIN);
+-            router.replaceUrl({ url: ROUTE.MAIN });
++            // This Android-only integration is unavailable; remain at the gate.
++            AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.PERMISSION);
+           })
+       }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 48 })
+     }.width('100%').height('100%').backgroundColor('#FAFAFA')
+diff --git a/entry/src/main/ets/pages/SettingsSubPage.ets b/entry/src/main/ets/pages/SettingsSubPage.ets
+index 5f61c09..54f5fd3 100644
+--- a/entry/src/main/ets/pages/SettingsSubPage.ets
++++ b/entry/src/main/ets/pages/SettingsSubPage.ets
+@@ -109,9 +109,12 @@ struct SettingsSubPage {
+         'color',
+       )
+       this.row('Language', 'System', 'pref_key__language')
+-      this.row('Storage permission request', 'Enabled', 'pref_platform_storage_permission')
+-      this.row('Disallow screenshots', 'Enabled', 'pref_platform_disallow_screenshots')
+-      this.row('Special launcher alias', 'Enabled', 'pref_platform_launcher_alias')
++      Row() { Text('Storage permission request').fontSize(15).layoutWeight(1) }
++        .width('100%').padding(12).key('pref_platform_storage_permission').enabled(false)
++      Row() { Text('Disallow screenshots').fontSize(15).layoutWeight(1) }
++        .width('100%').padding(12).key('pref_platform_disallow_screenshots').enabled(false)
++      Row() { Text('Special launcher alias').fontSize(15).layoutWeight(1) }
++        .width('100%').padding(12).key('pref_platform_launcher_alias').enabled(false)
+       this.header('Settings transfer')
+       Row() {
+         Column() {

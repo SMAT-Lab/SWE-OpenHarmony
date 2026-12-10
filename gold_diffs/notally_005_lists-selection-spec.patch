@@ -1,0 +1,213 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 8e99260..a6a3e9c 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -16,13 +16,20 @@ interface ChecklistItem {
+   checked: boolean
+ }
+ 
++interface LabelAssignmentStore {
++  labels: string[]
++  notes: NoteCard[]
++}
++
+ PersistentStorage.persistProp('notally_checklist_store', '')
++PersistentStorage.persistProp('notally_label_assignment_store', '')
+ 
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
+   @StorageLink('notally_checklist_store') checklistStore: string = ''
++  @StorageLink('notally_label_assignment_store') labelAssignmentStore: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+@@ -55,6 +62,7 @@ struct Index {
+   private menuRows: string[] = ['Labels', 'Export', 'Change color', 'Make a copy', 'Delete', 'Archive']
+ 
+   aboutToAppear() {
++    this.restoreLabelAssignments()
+     this.applySeedMode()
+     this.fixtureReady = true
+   }
+@@ -73,7 +81,9 @@ struct Index {
+ 
+   build() {
+     Stack() {
+-      if (this.isEditor()) {
++      if (this.isLabelPicker()) {
++        this.TopLevelPage()
++      } else if (this.isEditor()) {
+         this.EditorPage()
+       } else if (this.isSearch()) {
+         this.SearchPage()
+@@ -151,9 +161,9 @@ struct Index {
+         if (navKind === 'drawer') {
+           this.setState('page_0001_drawer_open')
+         } else if (this.isActionMode()) {
+-          this.setState('page_0036_notes_after_action_back')
++          this.clearSelection()
+         } else if (navKind === 'back') {
+-          this.setState('page_0016_notes_after_text_save')
++          this.setState(this.isNotesLike() ? 'page_0001_drawer_open' : 'page_0016_notes_after_text_save')
+         } else {
+           this.setState('page_0036_notes_after_action_back')
+         }
+@@ -465,11 +475,19 @@ struct Index {
+         .justifyContent(FlexAlign.Center)
+         .key('label_picker_back')
+         .onClick(() => this.closeLabelPicker())
+-        Text('Labels')
+-          .fontSize(20)
+-          .fontWeight(FontWeight.Medium)
+-          .fontColor('#222222')
++        Column() {
++          Text('Labels')
++            .fontSize(20)
++            .fontWeight(FontWeight.Medium)
++            .fontColor('#222222')
++          if (this.labelPickerOrigin === 'editor') {
++            Text(this.editorTitleDraft)
++              .fontSize(12)
++              .fontColor('#777777')
++          }
++        }
+           .layoutWeight(1)
++          .alignItems(HorizontalAlign.Start)
+           .margin({ left: 8 })
+           .onClick(() => {})
+         Image($r('app.media.add'))
+@@ -1859,7 +1877,7 @@ struct Index {
+     this.selectedNoteId = ''
+     this.selectedNoteIds = []
+     this.activeDialog = ''
+-    this.setState('page_0036_notes_after_action_back')
++    this.setState('page_0000_notes_initial')
+   }
+ 
+   private openNewEditor(list: boolean) {
+@@ -1981,10 +1999,8 @@ struct Index {
+   }
+ 
+   private openEditorMenu() {
+-    // Keep the editor label route mechanically reachable. The visible Labels
+-    // heading remains the wrapper's next tap target; assignment stays excised.
+     this.labelPickerReturnState = this.phaseState
+-    this.openLabelPicker('editor')
++    this.activeDialog = 'action_menu'
+   }
+ 
+   private enterSelection(id: string) {
+@@ -2087,12 +2103,17 @@ struct Index {
+   }
+ 
+   private closeLabelPicker() {
++    const origin = this.labelPickerOrigin
+     const target = this.labelPickerReturnState.length > 0
+       ? this.labelPickerReturnState : 'page_0036_notes_after_action_back'
+     this.labelPickerOrigin = ''
+     this.labelPickerReturnState = ''
+     this.activeDialog = ''
+-    this.setState(target)
++    if (origin === 'selection') {
++      this.setState('page_0035_action_mode_one_selected')
++    } else {
++      this.setState(target)
++    }
+   }
+ 
+   private pickerNoteId(): string {
+@@ -2172,7 +2193,28 @@ struct Index {
+   }
+ 
+   private searchResults(): NoteCard[] {
+-    return []
++    const query = this.searchQuery().toLowerCase()
++    let rows: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      if (note.folder !== 'notes') {
++        return
++      }
++      let matches = note.title.toLowerCase().indexOf(query) >= 0 || note.body.toLowerCase().indexOf(query) >= 0
++      note.items.forEach((item: ChecklistItem) => {
++        if (item.text.toLowerCase().indexOf(query) >= 0) {
++          matches = true
++        }
++      })
++      note.labels.forEach((label: string) => {
++        if (label.toLowerCase() === query) {
++          matches = true
++        }
++      })
++      if (matches) {
++        rows = rows.concat([note])
++      }
++    })
++    return rows
+   }
+ 
+   private findNote(id: string): NoteCard | undefined {
+@@ -2209,17 +2251,60 @@ struct Index {
+   }
+ 
+   private togglePickerLabel(id: string, label: string) {
+-    return
++    const note = this.findNote(id)
++    if (!note) {
++      return
++    }
++    let nextLabels = note.labels.slice()
++    const index = nextLabels.indexOf(label)
++    if (index >= 0) {
++      nextLabels = nextLabels.slice(0, index).concat(nextLabels.slice(index + 1))
++    } else {
++      nextLabels = nextLabels.concat([label])
++    }
++    let rows: NoteCard[] = []
++    this.notes.forEach((row: NoteCard) => {
++      rows = rows.concat([row.id === id
++        ? this.cloneNoteWith(row, row.folder, row.color, row.pinned, nextLabels)
++        : row])
++    })
++    this.notes = rows
++    this.persistLabelAssignments()
+   }
+ 
+   private insertLabel(name: string) {
+-    return
++    const clean = name.trim()
++    if (clean.length === 0 || this.labels.indexOf(clean) >= 0) {
++      return
++    }
++    this.labels = this.labels.concat([clean])
++    this.persistLabelAssignments()
+   }
+ 
+   private deleteLabel(name: string) {
+     return
+   }
+ 
++  private persistLabelAssignments() {
++    const store: LabelAssignmentStore = { labels: this.labels.slice(), notes: this.notes.slice() }
++    this.labelAssignmentStore = JSON.stringify(store)
++    AppStorage.setOrCreate('notally_label_assignment_store', this.labelAssignmentStore)
++    AppStorage.set('notally_label_assignment_store', this.labelAssignmentStore)
++  }
++
++  private restoreLabelAssignments() {
++    if (this.labelAssignmentStore.length === 0) {
++      return
++    }
++    try {
++      const store = JSON.parse(this.labelAssignmentStore) as LabelAssignmentStore
++      this.labels = store.labels
++      this.notes = store.notes
++    } catch (error) {
++      this.labelAssignmentStore = ''
++    }
++  }
++
+   private firstVisibleNoteId(): string {
+     const cards = this.noteCards()
+     return cards.length > 0 ? cards[0].id : ''

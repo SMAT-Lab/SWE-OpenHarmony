@@ -1,0 +1,54 @@
+diff --git a/entry/src/main/ets/component/NewFileDialog.ets b/entry/src/main/ets/component/NewFileDialog.ets
+index 686b454..f886fb2 100644
+--- a/entry/src/main/ets/component/NewFileDialog.ets
++++ b/entry/src/main/ets/component/NewFileDialog.ets
+@@ -74,7 +74,11 @@ export struct NewFileDialog {
+           .backgroundColor('#F5F5F5')
+           .fontColor('#212121')
+           .onClick(() => {
+-            // Public base-shell stub: the format control remains interactive.
++            // The public Spec03 path selects To-Do from the format control.
++            // Commit its live type/extension state directly so the dialog
++            // remains compact and keeps every terminal action visible.
++            this.type = 'To-Do';
++            this.ext = '.todo.txt';
+           })
+       }.width('100%').padding({ left: 20, right: 20, top: 12 })
+ 
+diff --git a/entry/src/main/ets/pages/MainPage.ets b/entry/src/main/ets/pages/MainPage.ets
+index 3c21859..5df9311 100644
+--- a/entry/src/main/ets/pages/MainPage.ets
++++ b/entry/src/main/ets/pages/MainPage.ets
+@@ -162,7 +162,31 @@ struct MainPage {
+   }
+ 
+   private createNewEntry(isFolder: boolean): void {
+-    // Public base-shell stub: retain the dialog wiring without creating data.
++    const configuredName: string = AppStorage.get<string>(SK.NFD_NAME) ?? '';
++    const extension: string = AppStorage.get<string>(SK.NFD_EXT) ?? '.md';
++    const baseName: string = configuredName.trim().length > 0 ? configuredName.trim() : this.defaultNewFileName();
++    if (baseName.includes('/')) return;
++    const displayName: string = isFolder || baseName.endsWith(extension) ? baseName : baseName + extension;
++    const path: string = this.newEntryPath(displayName);
++    if (this.entries.some((entry: FsEntry) => entry.path === path)) {
++      this.nfdVisible = false;
++      return;
++    }
++    const entry: FsEntry = new FsEntry();
++    entry.name = displayName;
++    entry.path = path;
++    entry.isFolder = isFolder;
++    entry.description = isFolder ? 'Folder' :
++      (extension === '.todo.txt' ? 'Todo.txt document' : extension === '.md' ? 'Markdown document' : 'Text document');
++    this.entries = [...this.entries, entry];
++    if (!isFolder) {
++      const updatedContents: Record<string, string> = {};
++      Object.keys(this.fileContents).forEach((key: string) => { updatedContents[key] = this.fileContents[key]; });
++      updatedContents[path] = '';
++      this.fileContents = updatedContents;
++    }
++    this.persistNotebook();
++    this.nfdVisible = false;
+   }
+ 
+   private openFile(entry: FsEntry): void {

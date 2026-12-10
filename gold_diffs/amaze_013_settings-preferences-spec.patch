@@ -1,0 +1,39 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 50b57f2..6e52855 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -554,11 +554,9 @@ struct Index {
+   }
+ 
+   private handlePreference(row: PreferenceRow): void {
+-    if (row.title === 'Follow battery saver' || row.title === 'Use circular icons' || row.title === 'Colorize icons') {
+-      this.lastPreferenceTitle = '';
+-      this.lastPreferenceEnabled = row.checked === true;
+-      this.lastPreferenceValue = '';
+-      this.recordAction(row.title);
++    if (row.title === 'Follow battery saver') { this.followBatterySaver = !this.followBatterySaver; this.recordAction(row.title);
++    } else if (row.title === 'Use circular icons') { this.useCircularIcons = !this.useCircularIcons; this.recordAction(row.title);
++    } else if (row.title === 'Colorize icons') { this.colorizeIcons = !this.colorizeIcons; this.recordAction(row.title);
+     } else if (row.control.indexOf('settings_') === 0) {
+       this.setActionState(row.control, row.title);
+     } else if (row.title === 'About Amaze File Manager') {
+@@ -571,6 +569,9 @@ struct Index {
+   }
+ 
+   private preferenceChecked(row: PreferenceRow): boolean {
++    if (row.title === 'Follow battery saver') return this.followBatterySaver;
++    if (row.title === 'Use circular icons') return this.useCircularIcons;
++    if (row.title === 'Colorize icons') return this.colorizeIcons;
+     if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+       return this.lastPreferenceEnabled;
+     }
+@@ -578,6 +579,9 @@ struct Index {
+   }
+ 
+   private preferenceSummary(row: PreferenceRow): string {
++    if (row.title === 'Follow battery saver') return `${row.summary} - ${this.followBatterySaver ? 'On' : 'Off'}`;
++    if (row.title === 'Use circular icons') return `${row.summary} - ${this.useCircularIcons ? 'On' : 'Off'}`;
++    if (row.title === 'Colorize icons') return `${row.summary} - ${this.colorizeIcons ? 'On' : 'Off'}`;
+     if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+       if (row.control === 'switch') {
+         return `${row.summary.length > 0 ? row.summary + ' - ' : ''}${this.lastPreferenceValue}`;

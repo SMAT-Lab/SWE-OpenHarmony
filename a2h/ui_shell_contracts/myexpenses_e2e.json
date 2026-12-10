@@ -1,0 +1,526 @@
+{
+  "schema_version": 1,
+  "app": "myexpenses_e2e",
+  "bundle_name": "org.totschnig.myexpenses",
+  "ability_name": "EntryAbility",
+  "launch_parameter": "benchmark_surface",
+  "fixture_parameter": "benchmark_fixture",
+  "default_surface": "onboarding_preferences",
+  "surfaces": {
+    "onboarding_preferences": {
+      "fixture": "onboarding_preferences",
+      "anchors": ["My Expenses adapts to your preference", "Theme", "Font size", "Next"],
+      "from_default": []
+    },
+    "privacy_setup": {
+      "fixture": "privacy_setup",
+      "anchors": ["Your data stays in your hands", "Auto-backup", "Next"],
+      "from_default": [{ "action": "tap", "anchor": "Next" }]
+    },
+    "first_account_setup": {
+      "fixture": "first_account_setup",
+      "anchors": ["Let's set up your first account", "Budget Book", "Opening balance", "Currency", "More options", "Restore", "Get started"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" }
+      ]
+    },
+    "home": {
+      "fixture": "empty_home",
+      "anchors": ["Budget Book", "Accounts", "Transactions", "Templates", "More"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }
+      ]
+    },
+    "accounts": {
+      "fixture": "two_accounts_with_transactions",
+      "anchors": ["Accounts", "Budget Book", "Travel Cash", "Current balance", "New account", "Edit", "Delete"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Accounts" }
+      ]
+    },
+    "account_form": {
+      "fixture": "empty_home",
+      "anchors": ["Label", "Currency", "Opening balance", "Save", "Cancel"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Accounts" },
+        { "action": "tap", "anchor": "New account" }
+      ]
+    },
+    "transactions": {
+      "fixture": "transaction_crud",
+      "anchors": ["Transactions", "New Transaction", "Search", "Delete transaction", "Link transfer", "Remap", "Tags", "Sort"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Transactions" }
+      ]
+    },
+    "transaction_form": {
+      "fixture": "transaction_crud",
+      "anchors": ["Expense", "Payee", "Amount", "Tags", "Save", "Cancel"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Transactions" },
+        { "action": "tap", "anchor": "New Transaction" }
+      ]
+    },
+    "transaction_filter": {
+      "fixture": "transaction_crud",
+      "anchors": ["Search transactions", "Filter", "Apply", "Cancel"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Transactions" },
+        { "action": "tap", "anchor": "Search" }
+      ]
+    },
+    "templates": {
+      "fixture": "templates_planner",
+      "anchors": ["Templates", "Planner"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Templates" }
+      ]
+    },
+    "template_detail": {
+      "fixture": "templates_planner",
+      "context": { "selected_template": "Monthly Rent" },
+      "anchors": ["Template detail", "Amount", "Default action", "Create transaction", "Save"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Templates" },
+        { "action": "tap", "anchor": "Monthly Rent" }
+      ]
+    },
+    "planned_detail": {
+      "fixture": "templates_planner",
+      "context": { "selected_planned_transaction": "Rent July" },
+      "anchors": ["Planned transaction", "Status", "Mark completed"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "Templates" },
+        { "action": "tap", "anchor": "Rent July" }
+      ]
+    },
+    "more_sheet": {
+      "fixture": "more_sheet",
+      "anchors": ["Budgeting", "Master data", "Reports", "Settings", "Close sheet"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" }
+      ]
+    },
+    "fints_gate": {
+      "fixture": "fints_gate",
+      "anchors": ["Premium feature: FinTS", "current licence status", "PROFESSIONAL KEY"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" },
+        { "action": "tap", "anchor": "FinTS" }
+      ]
+    },
+    "settings": {
+      "fixture": "settings_defaults",
+      "anchors": ["Settings", "Data", "User interface"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }
+      ]
+    },
+    "settings_data": {
+      "fixture": "settings_defaults",
+      "anchors": ["Data settings", "Backup / Restore", "Auto-backup"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" },
+        { "action": "tap", "anchor": "Data" }
+      ]
+    },
+    "settings_user_interface": {
+      "fixture": "settings_defaults",
+      "anchors": ["User interface settings", "Theme", "Language", "Start screen", "Account list", "Auto-fill", "Transaction list", "Font size"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" },
+        { "action": "tap", "anchor": "User interface" }
+      ]
+    },
+    "settings_theme": {
+      "fixture": "settings_defaults",
+      "anchors": ["Theme settings", "System default", "Light", "Dark"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Theme" }
+      ]
+    },
+    "settings_language": {
+      "fixture": "settings_defaults",
+      "anchors": ["Language settings", "English", "German"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Language" }
+      ]
+    },
+    "settings_start_screen": {
+      "fixture": "settings_defaults",
+      "anchors": ["Start screen settings", "Accounts", "Transactions"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Start screen" }
+      ]
+    },
+    "settings_account_list": {
+      "fixture": "settings_defaults",
+      "anchors": ["Account list settings", "Show balances"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Account list" }
+      ]
+    },
+    "settings_auto_fill": {
+      "fixture": "settings_defaults",
+      "anchors": ["Auto-fill settings", "Auto-fill amount"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Auto-fill" }
+      ]
+    },
+    "settings_transaction_list": {
+      "fixture": "settings_defaults",
+      "anchors": ["Transaction list settings", "Group by date", "Newest first"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" }, { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" }, { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Settings" }, { "action": "tap", "anchor": "User interface" },
+        { "action": "tap", "anchor": "Transaction list" }
+      ]
+    },
+    "master_data": {
+      "fixture": "master_data_crud",
+      "anchors": ["Data", "Categories", "Tags", "Payees", "Payment methods"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Master data" }
+      ]
+    },
+    "budgets": {
+      "fixture": "budgeting",
+      "anchors": ["Budgeting", "Budgets"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Budgeting" }
+      ]
+    },
+    "budget_detail": {
+      "fixture": "budgeting",
+      "context": { "selected_budget": "Groceries Monthly" },
+      "anchors": ["Budget detail", "Amount", "Category", "Account", "Filter", "Save"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Budgeting" },
+        { "action": "tap", "anchor": "Groceries Monthly" }
+      ]
+    },
+    "reports": {
+      "fixture": "reports_seed",
+      "anchors": ["Reports", "Distribution", "Recalculate", "History", "Previous period", "Next period"],
+      "from_default": [
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Next" },
+        { "action": "tap", "anchor": "Get started" },
+        { "action": "tap", "anchor": "More" },
+        { "action": "tap", "anchor": "Reports" }
+      ]
+    }
+  },
+  "fixtures": {
+    "onboarding_preferences": {
+      "surface": "onboarding_preferences",
+      "fresh_install": true,
+      "theme_options": ["System default", "Light", "Dark"]
+    },
+    "privacy_setup": {
+      "surface": "privacy_setup",
+      "fresh_install": true,
+      "preferences": { "auto_backup": false }
+    },
+    "first_account_setup": {
+      "surface": "first_account_setup",
+      "fresh_install": true,
+      "account_draft": { "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" },
+      "currencies": ["US Dollar", "Euro"],
+      "advanced_fields": ["Account type", "Group", "Exclude from totals"]
+    },
+    "empty_home": {
+      "surface": "home",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "transactions": []
+    },
+    "more_sheet": {
+      "surface": "more_sheet",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "transactions": []
+    },
+    "fints_gate": {
+      "surface": "fints_gate",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "platform_state": "unavailable"
+    },
+    "two_accounts_with_transactions": {
+      "surface": "home",
+      "accounts": [
+        { "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" },
+        { "name": "Travel Cash", "currency": "USD", "opening_balance": "100.00" }
+      ],
+      "transactions": [
+        {
+          "id": "txn-food",
+          "title": "Market",
+          "account": "Budget Book",
+          "type": "expense",
+          "amount": "-12.50",
+          "category": "Food",
+          "payee": "Market",
+          "method": "Cash",
+          "tags": ["groceries"]
+        }
+      ]
+    },
+    "settings_defaults": {
+      "surface": "settings",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "preferences": {
+        "theme": "system",
+        "font_size": "normal",
+        "language": "English",
+        "start_screen": "Transactions",
+        "show_balances": true,
+        "auto_fill_amount": false,
+        "group_by_date": false,
+        "auto_backup": false
+      }
+    },
+    "transaction_crud": {
+      "surface": "transactions",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "categories": ["Food", "Salary"],
+      "payees": ["Market"],
+      "payment_methods": ["Cash"],
+      "tags": ["groceries", "work"],
+      "new_transaction_defaults": { "type": "expense", "amount": "-5.00" },
+      "transactions": [
+        {
+          "id": "txn-food",
+          "title": "Market",
+          "account": "Budget Book",
+          "type": "expense",
+          "amount": "-12.50",
+          "category": "Food",
+          "payee": "Market",
+          "method": "Cash",
+          "tags": ["groceries"]
+        }
+      ]
+    },
+    "transaction_mapping": {
+      "surface": "transactions",
+      "accounts": [
+        { "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" },
+        { "name": "Travel Cash", "currency": "USD", "opening_balance": "100.00" }
+      ],
+      "transactions": [
+        {
+          "id": "txn-out",
+          "title": "Outgoing transfer candidate",
+          "account": "Budget Book",
+          "type": "expense",
+          "amount": "-25.00",
+          "date": "2026-07-02",
+          "category": "Transfer",
+          "payee": "Travel Cash",
+          "method": "",
+          "tags": []
+        },
+        {
+          "id": "txn-in",
+          "title": "Incoming transfer candidate",
+          "account": "Travel Cash",
+          "type": "income",
+          "amount": "25.00",
+          "date": "2026-07-01",
+          "category": "Transfer",
+          "payee": "Budget Book",
+          "method": "",
+          "tags": []
+        }
+      ],
+      "available_tags": ["reimbursable"]
+    },
+    "master_data_crud": {
+      "surface": "master_data",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "categories": ["Food", "Groceries", "Transport"],
+      "category_metadata": [
+        { "name": "Food", "parent": "", "type": "expense", "default": true },
+        { "name": "Groceries", "parent": "Food", "type": "expense", "default": false },
+        { "name": "Transport", "parent": "", "type": "expense", "default": false }
+      ],
+      "tags": ["work"],
+      "payees": ["Market"],
+      "payment_methods": ["Cash"]
+    },
+    "budgeting": {
+      "surface": "budgets",
+      "accounts": [
+        { "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" },
+        { "name": "Travel Cash", "currency": "USD", "opening_balance": "100.00" }
+      ],
+      "budgets": [
+        {
+          "title": "Groceries Monthly",
+          "amount": "300.00",
+          "period": "monthly",
+          "category": "Food",
+          "account": "Budget Book",
+          "filter": "All expenses"
+        },
+        {
+          "title": "Travel Weekly",
+          "amount": "75.00",
+          "period": "weekly",
+          "category": "Transport",
+          "account": "Travel Cash",
+          "filter": "Recent expenses"
+        }
+      ]
+    },
+    "templates_planner": {
+      "surface": "templates",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "templates": [
+        { "title": "Monthly Rent", "amount": "-1200.00", "default_action": "Create transaction" }
+      ],
+      "planned": [
+        { "title": "Rent July", "status": "planned", "template": "Monthly Rent" }
+      ],
+      "planned_statuses": ["planned", "completed"]
+    },
+    "reports_seed": {
+      "surface": "reports",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "active_period": "July 2026",
+      "periods": ["June 2026", "July 2026"],
+      "transactions": [
+        { "id": "rpt-food", "title": "Market", "account": "Budget Book", "type": "expense", "amount": "-12.50", "category": "Food", "payee": "Market", "method": "Cash", "tags": [] },
+        { "id": "rpt-transport", "title": "Transit", "account": "Budget Book", "type": "expense", "amount": "-20.00", "category": "Transport", "payee": "Transit", "method": "Card", "tags": [] },
+        { "id": "rpt-salary", "title": "Salary", "account": "Budget Book", "type": "income", "amount": "1000.00", "category": "Salary", "payee": "Employer", "method": "Transfer", "tags": [] }
+      ]
+    },
+    "reports_variant": {
+      "surface": "reports",
+      "accounts": [{ "name": "Budget Book", "currency": "USD", "opening_balance": "0.00" }],
+      "active_period": "August 2026",
+      "periods": ["July 2026", "August 2026"],
+      "transactions": [
+        { "id": "rpt-food-variant", "title": "Corner Market", "account": "Budget Book", "type": "expense", "amount": "-7.25", "category": "Food", "payee": "Corner Market", "method": "Cash", "tags": [] },
+        { "id": "rpt-transport-variant", "title": "Rail Pass", "account": "Budget Book", "type": "expense", "amount": "-31.00", "category": "Transport", "payee": "Rail Pass", "method": "Card", "tags": [] },
+        { "id": "rpt-salary-variant", "title": "Contract Income", "account": "Budget Book", "type": "income", "amount": "900.00", "category": "Salary", "payee": "Client", "method": "Transfer", "tags": [] }
+      ]
+    }
+  },
+  "interaction_contracts": {
+    "first_account_setup": {
+      "restore_unavailable_summary": "Restore unavailable on this device"
+    },
+    "transaction_mapping": {
+      "link_action": "Link",
+      "linked_action": "Unlink transfer",
+      "remap": { "field": "Category", "value": "Transport", "apply_action": "Apply" },
+      "tags": { "target_transaction": "Outgoing transfer candidate", "value": "reimbursable" },
+      "sort": { "field": "Date", "direction": "ascending" }
+    },
+    "settings": {
+      "preference_options": {
+        "theme": ["System default", "Light", "Dark"],
+        "language": ["English", "German"],
+        "start_screen": ["Accounts", "Transactions"],
+        "account_list": ["Show balances"],
+        "auto_fill": ["Auto-fill amount"],
+        "transaction_list": ["Group by date", "Newest first"]
+      },
+      "selected_summaries": {
+        "theme": "Theme: Dark",
+        "language": "Language: German",
+        "start_screen": "Start screen: Accounts",
+        "account_list": "Show balances: Disabled",
+        "auto_fill": "Auto-fill amount: Enabled",
+        "transaction_list": "Group by date: Enabled"
+      },
+      "unavailable_summaries": ["Backup / Restore unavailable on this device", "Print unavailable on this device"]
+    },
+    "reports": {
+      "row_format": "{category} {amount}"
+    }
+  },
+  "forbidden_outcome_states": [
+    "reset_test_data",
+    "account_saved",
+    "transaction_saved",
+    "transaction_deleted",
+    "transfer_linked",
+    "tag_assigned",
+    "sort_applied"
+  ]
+}

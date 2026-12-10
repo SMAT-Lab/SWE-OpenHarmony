@@ -1,0 +1,749 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index d9551dcd8791ebaf25ce6e00e14fa9d8f99cbefb..713edcc561dc4022adb2a65d856c821dac6c5793 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -1,6 +1,6 @@
+-import { getBenchmarkLaunch } from '../runtime/BenchmarkLaunch';
+-
+-interface FileRow {
++import { getBenchmarkLaunch } from '../runtime/BenchmarkLaunch';
++
++interface FileRow {
+   name: string;
+   date: string;
+   kind: string;
+@@ -23,16 +23,16 @@ interface PreferenceRow {
+   checked?: boolean;
+ }
+ 
+-const PRIMARY: string = '#3F51B5';
++const PRIMARY: string = '#3F51B5';
+ const PRIMARY_DARK: string = '#3949AB';
+ const ACCENT: string = '#E91E63';
+ const TEXT_PRIMARY: string = '#212121';
+ const TEXT_SECONDARY: string = '#757575';
+ const DIVIDER: string = '#D6D6D6';
+ const SURFACE: string = '#FFFFFF';
+-const PAGE_BG: string = '#FAFAFA';
+-const SCRIM: string = '#66000000';
+-const EDITOR_FIXTURE_TEXT: string = 'Amaze sample note with resume resume markers';
++const PAGE_BG: string = '#FAFAFA';
++const SCRIM: string = '#66000000';
++const EDITOR_FIXTURE_TEXT: string = 'Amaze sample note with resume resume markers';
+ 
+ const MAIN_STATES: string[] = [
+   'main_default',
+@@ -60,7 +60,7 @@ const MAIN_STATES: string[] = [
+ @Entry
+ @Component
+ struct Index {
+-  @State private stateId: string = 'main_default';
++  @State private stateId: string = 'main_default';
+   @State private actionStatus: string = '';
+   @State private actionTick: number = 0;
+   @State private currentFolderTitle: string = 'Alarms';
+@@ -74,13 +74,13 @@ struct Index {
+   @State private selectedNames: string[] = [];
+   @State private selectionAnchorNames: string[] = [];
+   @State private selectionCriteriaOpen: boolean = false;
+-  @State private editorText: string = EDITOR_FIXTURE_TEXT;
+-  @State private savedEditorText: string = EDITOR_FIXTURE_TEXT;
+-  @State private editorModified: boolean = false;
+-  @State private editorFindOpen: boolean = false;
+-  @State private editorSearchQuery: string = '';
+-  @State private editorMatchIndex: number = -1;
+-  @State private editorMonospace: boolean = false;
++  @State private editorText: string = EDITOR_FIXTURE_TEXT;
++  @State private savedEditorText: string = EDITOR_FIXTURE_TEXT;
++  @State private editorModified: boolean = false;
++  @State private editorFindOpen: boolean = false;
++  @State private editorSearchQuery: string = '';
++  @State private editorMatchIndex: number = -1;
++  @State private editorMonospace: boolean = false;
+ 
+   private readonly files: FileRow[] = [
+     { name: 'Alarms', date: 'Jun 25 | 1:32 PM', kind: 'folder' },
+@@ -222,12 +222,12 @@ struct Index {
+     { title: 'Sidebar quick access screen', summary: 'Customize quick access drawer rows', control: 'settings_quick_access' }
+   ];
+ 
+-  private readonly bookmarkRows: PreferenceRow[] = [
+-    { title: 'Enable bookmarks section', summary: 'Bookmarks section visible in the navigation drawer', control: 'switch', checked: true },
+-    { title: 'Documents', summary: '/storage/emulated/0/Documents', control: 'value' },
+-    { title: 'Add bookmark', summary: 'Drawer bookmark placeholder', control: 'value' },
+-    { title: 'Edit bookmark', summary: 'Drawer bookmark placeholder', control: 'value' },
+-    { title: 'Delete bookmark', summary: 'Drawer bookmark placeholder', control: 'value' }
++  private readonly bookmarkRows: PreferenceRow[] = [
++    { title: 'Enable bookmarks section', summary: 'Bookmarks section visible in the navigation drawer', control: 'switch', checked: true },
++    { title: 'Documents', summary: '/storage/emulated/0/Documents', control: 'value' },
++    { title: 'Add bookmark', summary: 'Drawer bookmark placeholder', control: 'value' },
++    { title: 'Edit bookmark', summary: 'Drawer bookmark placeholder', control: 'value' },
++    { title: 'Delete bookmark', summary: 'Drawer bookmark placeholder', control: 'value' }
+   ];
+ 
+   private readonly quickAccessRows: PreferenceRow[] = [
+@@ -269,32 +269,32 @@ struct Index {
+     { title: 'Import', summary: 'Import settings', control: '' }
+   ];
+ 
+-  aboutToAppear(): void {
+-    this.resetScenarioState(this.stateForBenchmarkSurface(getBenchmarkLaunch().surface));
+-  }
+-
+-  private stateForBenchmarkSurface(surface: string): string {
+-    const states: Record<string, string> = {
+-      'home': 'main_default',
+-      'folder': 'folder_open',
+-      'text_editor': 'text_editor',
+-      'archive': 'archive_mode',
+-      'about': 'about_page',
+-      'settings': 'settings_root',
+-      'settings_appearance': 'settings_appearance',
+-      'settings_interface': 'settings_ui',
+-      'settings_behavior': 'settings_behavior',
+-      'settings_bookmarks': 'settings_bookmarks',
+-      'settings_security': 'settings_security',
+-      'settings_backup': 'settings_backup',
+-      'trash': 'trash_bin',
+-      'ftp_server': 'ftp_server'
+-    };
+-    return states[surface] ? states[surface] : 'main_default';
+-  }
+-
+-  private resetScenarioState(targetState: string = 'main_default'): void {
+-    this.stateId = targetState;
++  aboutToAppear(): void {
++    this.resetScenarioState(this.stateForBenchmarkSurface(getBenchmarkLaunch().surface));
++  }
++
++  private stateForBenchmarkSurface(surface: string): string {
++    const states: Record<string, string> = {
++      'home': 'main_default',
++      'folder': 'folder_open',
++      'text_editor': 'text_editor',
++      'archive': 'archive_mode',
++      'about': 'about_page',
++      'settings': 'settings_root',
++      'settings_appearance': 'settings_appearance',
++      'settings_interface': 'settings_ui',
++      'settings_behavior': 'settings_behavior',
++      'settings_bookmarks': 'settings_bookmarks',
++      'settings_security': 'settings_security',
++      'settings_backup': 'settings_backup',
++      'trash': 'trash_bin',
++      'ftp_server': 'ftp_server'
++    };
++    return states[surface] ? states[surface] : 'main_default';
++  }
++
++  private resetScenarioState(targetState: string = 'main_default'): void {
++    this.stateId = targetState;
+     this.actionStatus = '';
+     this.actionTick = 0;
+     this.currentFolderTitle = 'Alarms';
+@@ -305,26 +305,26 @@ struct Index {
+     this.selectedNames = [];
+     this.selectionAnchorNames = [];
+     this.selectionCriteriaOpen = false;
+-    this.editorText = EDITOR_FIXTURE_TEXT;
+-    this.savedEditorText = EDITOR_FIXTURE_TEXT;
+-    this.editorModified = false;
+-    this.editorFindOpen = false;
+-    this.editorSearchQuery = '';
+-    this.editorMatchIndex = -1;
+-    this.editorMonospace = false;
++    this.editorText = EDITOR_FIXTURE_TEXT;
++    this.savedEditorText = EDITOR_FIXTURE_TEXT;
++    this.editorModified = false;
++    this.editorFindOpen = false;
++    this.editorSearchQuery = '';
++    this.editorMatchIndex = -1;
++    this.editorMonospace = false;
+   }
+ 
+   private setState(state: string): void {
+     if (state === 'main_default' && !this.selectionMode) {
+       this.actionStatus = '';
+     }
+-    this.stateId = state;
++    this.stateId = state;
+   }
+ 
+-  private recordAction(_label: string): void {
+-    this.actionTick += 1;
+-    this.actionStatus = '';
+-  }
++  private recordAction(_label: string): void {
++    this.actionTick += 1;
++    this.actionStatus = '';
++  }
+ 
+   private handleRefresh(): void {
+     this.recordAction('List refreshed');
+@@ -429,9 +429,9 @@ struct Index {
+   }
+ 
+   private normalizeFolderTitle(title: string): string {
+-    if (title === 'Drawer bookmark placeholder') {
+-      return 'Documents';
+-    }
++    if (title === 'Drawer bookmark placeholder') {
++      return 'Documents';
++    }
+     return title;
+   }
+ 
+@@ -531,19 +531,19 @@ struct Index {
+   }
+ 
+   private selectFileRow(item: FileRow): void {
+-    if (this.stateId === 'archive_mode') {
+-      this.recordAction('Archive item selection');
+-      return;
+-    }
++    if (this.stateId === 'archive_mode') {
++      this.recordAction('Archive item selection');
++      return;
++    }
+     if (this.stateId === 'trash_bin') {
+       this.recordAction(`${item.name} selected in trash`);
+       return;
+     }
+-    this.enterSelectionModeForCurrentSurface();
+-    this.selectedNames = [];
+-    this.selectionAnchorNames = [];
+-    this.selectionCriteriaOpen = false;
+-    this.updateSelectionStatus();
++    this.enterSelectionModeForCurrentSurface();
++    this.selectedNames = [];
++    this.selectionAnchorNames = [];
++    this.selectionCriteriaOpen = false;
++    this.updateSelectionStatus();
+   }
+ 
+   private openFileRowOptions(item: FileRow): void {
+@@ -562,17 +562,17 @@ struct Index {
+     }
+   }
+ 
+-  private handlePreference(row: PreferenceRow): void {
+-    if (row.control.indexOf('settings_') === 0) {
+-      this.setActionState(row.control, row.title);
+-    } else if (row.title === 'About Amaze File Manager') {
+-      this.navigateState('about_page');
+-    } else if (row.title === 'App Language' || row.title === 'Theme' || row.title.indexOf('columns') >= 0) {
+-      this.setActionState(`setting_action_${this.stateToken(row.title)}`, row.title);
+-    } else {
+-      this.recordAction(row.title);
+-    }
+-  }
++  private handlePreference(row: PreferenceRow): void {
++    if (row.control.indexOf('settings_') === 0) {
++      this.setActionState(row.control, row.title);
++    } else if (row.title === 'About Amaze File Manager') {
++      this.navigateState('about_page');
++    } else if (row.title === 'App Language' || row.title === 'Theme' || row.title.indexOf('columns') >= 0) {
++      this.setActionState(`setting_action_${this.stateToken(row.title)}`, row.title);
++    } else {
++      this.recordAction(row.title);
++    }
++  }
+ 
+   private preferenceChecked(row: PreferenceRow): boolean {
+     if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+@@ -628,11 +628,11 @@ struct Index {
+     return row.summary.length > 0 ? `${row.summary} updated` : 'Updated';
+   }
+ 
+-  private handleArchiveAction(label: string): void {
+-    if (label === 'Select all') {
+-      this.recordAction(label);
+-    } else if (label === 'Extract selected') {
+-      this.setActionState('archive_extract_dialog', label);
++  private handleArchiveAction(label: string): void {
++    if (label === 'Select all') {
++      this.recordAction(label);
++    } else if (label === 'Extract selected') {
++      this.setActionState('archive_extract_dialog', label);
+     } else if (label === 'Whole-archive extract') {
+       this.openWholeArchiveExtract();
+     } else {
+@@ -752,9 +752,9 @@ struct Index {
+     return '';
+   }
+ 
+-  private updateSelectionStatus(reason: string = ''): void {
+-    this.recordAction('Selection mutation');
+-  }
++  private updateSelectionStatus(reason: string = ''): void {
++    this.recordAction('Selection mutation');
++  }
+ 
+   private closeSelectionOverlay(): void {
+     this.setState(this.selectionScope === 'folder_open' ? 'folder_open' : 'main_default');
+@@ -779,39 +779,39 @@ struct Index {
+       .map((item: FileRow) => item.name);
+   }
+ 
+-  private selectAllVisibleRows(): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = false;
+-    this.closeSelectionOverlay();
+-    this.updateSelectionStatus();
+-  }
+-
+-  private selectInverseVisibleRows(): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = false;
+-    this.closeSelectionOverlay();
+-    this.updateSelectionStatus();
+-  }
+-
+-  private handleSelectionCriteria(_label: string): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = true;
+-    this.updateSelectionStatus();
+-  }
+-
+-  private handleSelectionMenuAction(item: string): void {
+-    if (item === 'Select all') {
+-      this.recordAction(item);
+-    } else if (item === 'Select inverse') {
+-      this.recordAction(item);
+-    } else if (item === 'Select by type') {
+-      this.recordAction(item);
+-    } else if (item === 'Select by date') {
+-      this.recordAction(item);
+-    } else if (item === 'Select similar') {
+-      this.recordAction(item);
+-    } else if (item === 'Select fill') {
+-      this.recordAction(item);
++  private selectAllVisibleRows(): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = false;
++    this.closeSelectionOverlay();
++    this.updateSelectionStatus();
++  }
++
++  private selectInverseVisibleRows(): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = false;
++    this.closeSelectionOverlay();
++    this.updateSelectionStatus();
++  }
++
++  private handleSelectionCriteria(_label: string): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = true;
++    this.updateSelectionStatus();
++  }
++
++  private handleSelectionMenuAction(item: string): void {
++    if (item === 'Select all') {
++      this.recordAction(item);
++    } else if (item === 'Select inverse') {
++      this.recordAction(item);
++    } else if (item === 'Select by type') {
++      this.recordAction(item);
++    } else if (item === 'Select by date') {
++      this.recordAction(item);
++    } else if (item === 'Select similar') {
++      this.recordAction(item);
++    } else if (item === 'Select fill') {
++      this.recordAction(item);
+     } else if (item === 'Compress') {
+       this.selectionCriteriaOpen = false;
+       this.setActionState('compress_dialog', item);
+@@ -847,23 +847,61 @@ struct Index {
+     this.recordAction(label);
+   }
+ 
+-  private handleTextEditorAction(label: string): void {
+-    if (label === 'Details') {
+-      this.setActionState('text_details_sheet', 'Text file properties');
+-    } else if (label === 'Open As') {
+-      this.setActionState('open_as_sheet', label);
+-    } else {
+-      this.recordAction(label);
+-    }
+-  }
+-
+-  private editorMatchCount(): number {
+-    return 0;
+-  }
+-
+-  private moveEditorMatch(_direction: number): void {
+-    this.recordAction('Search navigation');
+-  }
++  private handleTextEditorAction(label: string): void {
++    if (label === 'Save') {
++      this.savedEditorText = this.editorText;
++      this.editorModified = false;
++      this.actionStatus = 'Saved';
++      this.actionTick += 1;
++    } else if (label === 'Details') {
++      this.setActionState('text_details_sheet', 'Text file properties');
++    } else if (label === 'Find') {
++      this.editorFindOpen = true;
++      this.editorSearchQuery = '';
++      this.editorMatchIndex = -1;
++      this.recordAction(label);
++    } else if (label === 'Previous result') {
++      this.moveEditorMatch(-1);
++    } else if (label === 'Next result') {
++      this.moveEditorMatch(1);
++    } else if (label === 'Monospace font') {
++      this.editorMonospace = !this.editorMonospace;
++      this.recordAction(label);
++    } else if (label === 'Open As') {
++      this.setActionState('open_as_sheet', label);
++    }
++  }
++
++  private editorMatchCount(): number {
++    const query: string = this.editorSearchQuery.toLowerCase();
++    if (query.length === 0) {
++      return 0;
++    }
++    let count: number = 0;
++    let offset: number = 0;
++    const source: string = this.editorText.toLowerCase();
++    while (offset <= source.length - query.length) {
++      const found: number = source.indexOf(query, offset);
++      if (found < 0) {
++        break;
++      }
++      count += 1;
++      offset = found + Math.max(query.length, 1);
++    }
++    return count;
++  }
++
++  private moveEditorMatch(direction: number): void {
++    const count: number = this.editorMatchCount();
++    if (count === 0) {
++      this.editorMatchIndex = -1;
++      this.actionStatus = 'No matches';
++    } else {
++      this.editorMatchIndex = (this.editorMatchIndex + direction + count) % count;
++      this.actionStatus = `Match ${this.editorMatchIndex + 1} of ${count}`;
++    }
++    this.actionTick += 1;
++  }
+ 
+   private stateToken(label: string): string {
+     return label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+@@ -1294,10 +1332,10 @@ struct Index {
+       .height(82)
+       .justifyContent(FlexAlign.Center)
+       .alignItems(HorizontalAlign.Center)
+-    .accessibilityText(item !== undefined && item.name === 'Alarms' ? 'Alarms overflow actions' :
+-      (item !== undefined ? `${item.name} overflow actions` : 'Properties'))
+-    .accessibilityDescription(item !== undefined && item.name === 'Alarms' ? 'Alarms overflow actions' :
+-      (item !== undefined ? `${item.name} overflow actions` : 'Properties'))
++    .accessibilityText(item !== undefined && item.name === 'Alarms' ? 'Alarms overflow actions' :
++      (item !== undefined ? `${item.name} overflow actions` : 'Properties'))
++    .accessibilityDescription(item !== undefined && item.name === 'Alarms' ? 'Alarms overflow actions' :
++      (item !== undefined ? `${item.name} overflow actions` : 'Properties'))
+     .onClick(() => {
+       if (item !== undefined) {
+         this.openFileRowOptions(item);
+@@ -1905,12 +1943,12 @@ struct Index {
+       Divider().color(ACCENT).height(2).margin({ left: 24, right: 24 })
+       Row() {
+         if (title === 'New Folder') {
+-          Text('CANCEL')
++          Text('CANCEL')
+             .fontSize(14)
+             .fontColor(ACCENT)
+             .fontWeight(FontWeight.Medium)
+             .padding({ left: 24, right: 16, top: 18, bottom: 20 })
+-            .onClick(() => this.setState('main_default'))
++            .onClick(() => this.setState('main_default'))
+           Blank().layoutWeight(1)
+           Text('CREATE')
+             .fontSize(14)
+@@ -1919,12 +1957,12 @@ struct Index {
+             .padding({ left: 16, right: 24, top: 18, bottom: 20 })
+             .accessibilityText('CREATE')
+             .accessibilityDescription('CREATE')
+-            .enabled(createEnabled)
+-            .onClick(() => {
+-              if (createEnabled) {
+-                this.recordAction('CREATE');
+-              }
+-            })
++            .enabled(createEnabled)
++            .onClick(() => {
++              if (createEnabled) {
++                this.recordAction('CREATE');
++              }
++            })
+         } else {
+           Blank().layoutWeight(1)
+           Text('CANCEL')
+@@ -1932,13 +1970,13 @@ struct Index {
+             .fontColor(ACCENT)
+             .fontWeight(FontWeight.Medium)
+             .padding({ left: 16, right: 16, top: 18, bottom: 20 })
+-            .onClick(() => {
+-              if (title === 'New File') {
+-                this.recordAction('CANCEL');
+-                return;
+-              }
+-              this.setState('main_default');
+-            })
++            .onClick(() => {
++              if (title === 'New File') {
++                this.recordAction('CANCEL');
++                return;
++              }
++              this.setState('main_default');
++            })
+           Text('CREATE')
+             .fontSize(14)
+             .fontColor(createEnabled ? ACCENT : '#BDBDBD')
+@@ -1946,12 +1984,12 @@ struct Index {
+             .padding({ left: 16, right: 24, top: 18, bottom: 20 })
+             .accessibilityText('CREATE')
+             .accessibilityDescription('CREATE')
+-            .enabled(createEnabled)
+-            .onClick(() => {
+-              if (createEnabled) {
+-                this.recordAction(title === 'Rename' ? 'RENAME' : 'CREATE');
+-              }
+-            })
++            .enabled(createEnabled)
++            .onClick(() => {
++              if (createEnabled) {
++                this.recordAction(title === 'Rename' ? 'RENAME' : 'CREATE');
++              }
++            })
+         }
+       }
+       .width('100%')
+@@ -2364,64 +2402,67 @@ struct Index {
+     Column() {
+       this.PreferenceToolbar('Text Editor')
+       this.StatusBanner()
+-      TextInput({ text: this.editorText })
+-        .fontSize(16)
+-        .fontFamily(this.editorMonospace ? 'monospace' : 'sans-serif')
++      TextInput({ text: this.editorText })
++        .fontSize(16)
++        .fontFamily(this.editorMonospace ? 'monospace' : 'sans-serif')
+         .height(130)
+         .width('100%')
+         .backgroundColor('#FFFFFF')
+         .padding({ left: 16, right: 16 })
+-        .accessibilityText('Main text edit field')
+-        .accessibilityDescription(this.editorModified ? 'Main text edit field, modified' : 'Main text edit field, saved')
+-        .onChange((_value: string) => {
+-          this.recordAction('Text edit');
+-        })
+-      Text(this.editorModified ? 'Modified' : 'Saved')
+-        .fontSize(12)
+-        .fontColor(this.editorModified ? ACCENT : TEXT_SECONDARY)
+-        .width('100%')
+-        .padding({ left: 16, right: 16, top: 4, bottom: 4 })
+-        .accessibilityText(this.editorModified ? 'Modified, unsaved changes' : 'Saved, no unsaved changes')
+-        .accessibilityDescription(this.editorModified ? 'Modified, unsaved changes' : 'Saved, no unsaved changes')
+-      if (this.editorFindOpen) {
+-        Column({ space: 6 }) {
+-          TextInput({ placeholder: 'Find in file', text: this.editorSearchQuery })
+-            .height(44)
+-            .width('100%')
+-            .accessibilityText('Find query')
+-            .accessibilityDescription('Find query')
+-            .onChange((value: string) => {
+-              this.editorSearchQuery = value;
+-              this.editorMatchIndex = this.editorMatchCount() > 0 ? 0 : -1;
+-              this.actionStatus = this.editorMatchCount() > 0 ? `Match 1 of ${this.editorMatchCount()}` : 'No matches';
+-            })
+-          Text(this.editorMatchCount() > 0 && this.editorMatchIndex >= 0 ?
+-            `Match ${this.editorMatchIndex + 1} of ${this.editorMatchCount()}` : 'No matches')
+-            .fontSize(13)
+-            .fontColor(TEXT_SECONDARY)
+-            .accessibilityText(this.editorMatchCount() > 0 && this.editorMatchIndex >= 0 ?
+-              `Match ${this.editorMatchIndex + 1} of ${this.editorMatchCount()}` : 'No matches')
+-          Row({ space: 8 }) {
+-            this.TextEditorActionButton('Previous result', 'Previous match')
+-            this.TextEditorActionButton('Next result', 'Next match')
+-          }
+-          .width('100%')
+-        }
+-        .width('100%')
+-        .padding({ left: 12, right: 12, top: 8, bottom: 4 })
+-        .backgroundColor('#FFFFFF')
+-      }
+-      Column({ space: 4 }) {
+-        this.TextEditorActionButton('Save', 'Save file')
+-        this.TextEditorActionButton('Details', 'Show file properties')
+-        this.TextEditorActionButton('Find', 'Find in file')
+-        this.TextEditorActionButton('Monospace font', 'Use monospace font')
+-        this.TextEditorActionButton('Open As', 'Choose file type')
++        .accessibilityText('Main text edit field')
++        .accessibilityDescription(this.editorModified ? 'Main text edit field, modified' : 'Main text edit field, saved')
++        .onChange((value: string) => {
++          this.editorText = value;
++          this.editorModified = this.editorText !== this.savedEditorText;
++          this.actionStatus = this.editorModified ? 'Modified' : '';
++          this.actionTick += 1;
++        })
++      Text(this.editorModified ? 'Modified' : 'Saved')
++        .fontSize(12)
++        .fontColor(this.editorModified ? ACCENT : TEXT_SECONDARY)
++        .width('100%')
++        .padding({ left: 16, right: 16, top: 4, bottom: 4 })
++        .accessibilityText(this.editorModified ? 'Modified, unsaved changes' : 'Saved, no unsaved changes')
++        .accessibilityDescription(this.editorModified ? 'Modified, unsaved changes' : 'Saved, no unsaved changes')
++      if (this.editorFindOpen) {
++        Column({ space: 6 }) {
++          TextInput({ placeholder: 'Find in file', text: this.editorSearchQuery })
++            .height(44)
++            .width('100%')
++            .accessibilityText('Find query')
++            .accessibilityDescription('Find query')
++            .onChange((value: string) => {
++              this.editorSearchQuery = value;
++              this.editorMatchIndex = this.editorMatchCount() > 0 ? 0 : -1;
++              this.actionStatus = this.editorMatchCount() > 0 ? `Match 1 of ${this.editorMatchCount()}` : 'No matches';
++            })
++          Text(this.editorMatchCount() > 0 && this.editorMatchIndex >= 0 ?
++            `Match ${this.editorMatchIndex + 1} of ${this.editorMatchCount()}` : 'No matches')
++            .fontSize(13)
++            .fontColor(TEXT_SECONDARY)
++            .accessibilityText(this.editorMatchCount() > 0 && this.editorMatchIndex >= 0 ?
++              `Match ${this.editorMatchIndex + 1} of ${this.editorMatchCount()}` : 'No matches')
++          Row({ space: 8 }) {
++            this.TextEditorActionButton('Previous result', 'Previous match')
++            this.TextEditorActionButton('Next result', 'Next match')
++          }
++          .width('100%')
++        }
++        .width('100%')
++        .padding({ left: 12, right: 12, top: 8, bottom: 4 })
++        .backgroundColor('#FFFFFF')
++      }
++      Column({ space: 4 }) {
++        this.TextEditorActionButton('Save', 'Save file')
++        this.TextEditorActionButton('Details', 'Show file properties')
++        this.TextEditorActionButton('Find', 'Find in file')
++        this.TextEditorActionButton('Monospace font', 'Use monospace font')
++        this.TextEditorActionButton('Open As', 'Choose file type')
+       }
+       .width('100%')
+       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+       .backgroundColor('#FFFFFF')
+-      Blank().layoutWeight(1)
++      Blank().layoutWeight(1)
+     }
+     .width('100%')
+     .height('100%')
+@@ -2448,8 +2489,8 @@ struct Index {
+     .backgroundColor('#FFFFFF')
+     .border({ width: 1, color: '#E0E0E0' })
+     .accessibilityText(label)
+-    .accessibilityDescription(label === 'Monospace font' ?
+-      `${label}, ${this.editorMonospace ? 'selected' : 'not selected'}` : label)
++    .accessibilityDescription(label === 'Monospace font' ?
++      `${label}, ${this.editorMonospace ? 'selected' : 'not selected'}` : label)
+     .onClick(() => this.handleTextEditorAction(label))
+   }
+ 
+@@ -2480,20 +2521,20 @@ struct Index {
+             .fontWeight(FontWeight.Medium)
+             .padding({ left: 16, right: 16, top: 14, bottom: 18 })
+             .onClick(() => this.setActionState('main_default', 'CANCEL'))
+-          Text(primary)
++          Text(primary)
+             .fontSize(14)
+             .fontColor(PRIMARY)
+             .fontWeight(FontWeight.Medium)
+             .padding({ left: 16, right: 24, top: 14, bottom: 18 })
+             .accessibilityText(primary)
+             .accessibilityDescription(primary)
+-            .onClick(() => {
+-              if (this.stateId === 'archive_extract_dialog' && primary === 'EXTRACT') {
+-                this.recordAction(primary);
+-                return;
+-              }
+-              this.setActionState('main_default', primary);
+-            })
++            .onClick(() => {
++              if (this.stateId === 'archive_extract_dialog' && primary === 'EXTRACT') {
++                this.recordAction(primary);
++                return;
++              }
++              this.setActionState('main_default', primary);
++            })
+         }
+         .width('100%')
+       }
+@@ -2510,14 +2551,14 @@ struct Index {
+   @Builder
+   TextDetailsSurface() {
+     Column() {
+-      this.PreferenceToolbar('Text file properties')
+-      this.StatusBanner()
+-      List() {
+-        ForEach([
+-          'Name: readme.txt',
+-          'Path: /storage/emulated/0/Alarms/readme.txt',
+-          'Size: 42 bytes',
+-          'Modified: Jun 25 | 1:41 PM'
++      this.PreferenceToolbar('Text file properties')
++      this.StatusBanner()
++      List() {
++        ForEach([
++          'Name: readme.txt',
++          'Path: /storage/emulated/0/Alarms/readme.txt',
++          'Size: 42 bytes',
++          'Modified: Jun 25 | 1:41 PM'
+         ], (row: string) => {
+           ListItem() {
+             Column() {
+@@ -2562,7 +2603,7 @@ struct Index {
+           .padding({ left: 24, right: 24, bottom: 10 })
+           .accessibilityText('Save changes before exiting')
+           .accessibilityDescription('Save changes before exiting')
+-        this.StatusBanner()
++        this.StatusBanner()
+         Row() {
+           Text('NO')
+             .fontSize(14)
+@@ -2571,9 +2612,9 @@ struct Index {
+             .padding({ left: 20, right: 20, top: 14, bottom: 18 })
+             .accessibilityText('NO')
+             .accessibilityDescription('NO')
+-            .onClick(() => {
+-              this.recordAction('NO exits without save');
+-            })
++            .onClick(() => {
++              this.recordAction('NO exits without save');
++            })
+           Blank().layoutWeight(1)
+           Text('YES')
+             .fontSize(14)
+@@ -2582,9 +2623,9 @@ struct Index {
+             .padding({ left: 20, right: 24, top: 14, bottom: 18 })
+             .accessibilityText('YES')
+             .accessibilityDescription('YES')
+-            .onClick(() => {
+-              this.recordAction('YES saves then exits');
+-            })
++            .onClick(() => {
++              this.recordAction('YES saves then exits');
++            })
+         }
+         .width('100%')
+       }
+@@ -3099,7 +3140,7 @@ struct Index {
+     } else if (this.stateId === 'trash_bin') {
+       this.SimpleSurface('Trash Bin', ['Deleted file.txt', 'Restore', 'Delete forever'])
+     } else if (this.stateId === 'bookmark_edit') {
+-      this.SimpleSurface('Bookmark', ['Drawer bookmark placeholder', 'Edit bookmark', 'Delete bookmark'])
++      this.SimpleSurface('Bookmark', ['Drawer bookmark placeholder', 'Edit bookmark', 'Delete bookmark'])
+     } else if (this.stateId === 'about_page') {
+       this.AboutPage()
+     } else if (this.stateId === 'about_licenses') {

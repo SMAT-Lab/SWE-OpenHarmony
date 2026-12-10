@@ -1,0 +1,164 @@
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 5af7c02e8991f08678e52f2ca34789b925279426..70f4aa2f65712f5c50f5e13c559a9597aa909634 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -41,6 +41,8 @@ struct FeedList {
+   @State deleteDialogVisible: boolean = false
+   @State editFeedDialogVisible: boolean = false
+   @State articleContextMenuVisible: boolean = false
++  @State contextArticleId: number = 0
++  @State contextArticleFeedId: number = 0
+   @State opmlUnavailableAction: string = ''
+   @State selectedFeedIdsForDelete: Set<number> = new Set()
+   @State selectedFeedIdForEdit: number = 0
+@@ -179,7 +181,7 @@ struct FeedList {
+             this.EditFeedSelectionDialog()
+           }
+ 
+-          // Presentation-only row actions. These controls never update article data.
++          // Row-scoped article actions.
+           if (this.articleContextMenuVisible) {
+             this.ArticleContextMenu()
+           }
+@@ -463,6 +465,8 @@ struct FeedList {
+     .gesture(
+       LongPressGesture({ repeat: false, duration: 500 })
+         .onAction(() => {
++          this.contextArticleId = article.id
++          this.contextArticleFeedId = article.feedId
+           this.articleContextMenuVisible = true
+           this.overflowVisible = false
+         })
+@@ -911,13 +915,13 @@ struct FeedList {
+     .shadow({ radius: 16, color: '#33000000' })
+   }
+ 
+-  // === Presentation-only dialogs and context actions ===
++  // === Dialogs and row-scoped context actions ===
+   @Builder
+   ArticleContextMenu() {
+     Column() {
+-      this.ContextMenuItem('Mark Above as Read')
+-      this.ContextMenuItem('Mark Below as Read')
+-      this.ContextMenuItem('Toggle Bookmark')
++      this.ContextMenuItem('Mark Above as Read', 'above')
++      this.ContextMenuItem('Mark Below as Read', 'below')
++      this.ContextMenuItem('Toggle Bookmark', 'bookmark')
+     }
+     .width(260)
+     .backgroundColor('#ffffff')
+@@ -928,7 +932,7 @@ struct FeedList {
+   }
+ 
+   @Builder
+-  ContextMenuItem(label: string) {
++  ContextMenuItem(label: string, action: string) {
+     Row() {
+       Text(label)
+         .fontSize(16)
+@@ -938,9 +942,23 @@ struct FeedList {
+     .width('100%')
+     .height(48)
+     .padding({ left: 16, right: 16 })
+-    .onClick(() => {
+-      // A shell action may only dismiss its own presentation.
++    .onClick(async () => {
+       this.articleContextMenuVisible = false
++      if (this.contextArticleId <= 0) {
++        return
++      }
++      const articleRepo = ArticleRepository.getInstance()
++      // A feed-specific list is scoped to that feed. All Feeds operates on
++      // the complete visible chronology, matching the list ordering.
++      const scopeFeedId = this.currentFeedId > 0 ? this.contextArticleFeedId : 0
++      if (action === 'above') {
++        await articleRepo.markAboveAsRead(this.contextArticleId, scopeFeedId)
++      } else if (action === 'below') {
++        await articleRepo.markBelowAsRead(this.contextArticleId, scopeFeedId)
++      } else if (action === 'bookmark') {
++        await articleRepo.toggleBookmark(this.contextArticleId)
++      }
++      await this.loadData()
+     })
+   }
+ 
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce567ff49470af97fe15cc8e8c118acc67a02..174871d12a03fb37b82b6ca334af8feb172cd5e3 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -162,12 +162,21 @@ export class ArticleRepository {
+   }
+ 
+   async toggleBookmark(articleId: number): Promise<boolean> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
+-    return false
++    const article = await this.getArticleById(articleId)
++    if (!article) {
++      return false
++    }
++    const bookmarked = !article.bookmarked
++    await this.setBookmarked(articleId, bookmarked)
++    return bookmarked
+   }
+ 
+   async setBookmarked(articleId: number, bookmarked: boolean): Promise<void> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
++    const store = this.getStore()
++    const bucket: relationalStore.ValuesBucket = { bookmarked: bookmarked ? 1 : 0 }
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('id', articleId)
++    await store.update(bucket, predicates)
+   }
+ 
+   async toggleReadStatus(articleId: number): Promise<boolean> {
+@@ -176,13 +185,46 @@ export class ArticleRepository {
+   }
+ 
+   async markAboveAsRead(articleId: number, feedId: number): Promise<number> {
+-  // Public shell stub: read state mutation is intentionally absent.
+-    return 0
++    return this.markAdjacentAsRead(articleId, feedId, true)
+   }
+ 
+   async markBelowAsRead(articleId: number, feedId: number): Promise<number> {
+-  // Public shell stub: read state mutation is intentionally absent.
+-    return 0
++    return this.markAdjacentAsRead(articleId, feedId, false)
++  }
++
++  private async markAdjacentAsRead(articleId: number, feedId: number,
++                                   above: boolean): Promise<number> {
++    const store = this.getStore()
++    const direction = above ? '>' : '<'
++    let feedClause = ''
++    const args: string[] = [articleId.toString()]
++    if (feedId > 0) {
++      feedClause = ' AND feed_id = ?'
++      args.push(feedId.toString())
++    }
++
++    // primarySortTime is the same field used to order the feed list.  The
++    // strict comparison deliberately excludes the context-menu row itself.
++    const countSql = `SELECT COUNT(*) AS cnt FROM feed_items
++      WHERE unread = 1 AND blocked = 0
++      AND primarySortTime ${direction} (SELECT primarySortTime FROM feed_items WHERE id = ?)
++      ${feedClause}`
++    const resultSet = await store.querySql(countSql, args)
++    let changed = 0
++    try {
++      if (resultSet.goToNextRow()) {
++        changed = (resultSet.getRow()['cnt'] as number) ?? 0
++      }
++    } finally {
++      resultSet.close()
++    }
++
++    const updateSql = `UPDATE feed_items SET unread = 0
++      WHERE unread = 1 AND blocked = 0
++      AND primarySortTime ${direction} (SELECT primarySortTime FROM feed_items WHERE id = ?)
++      ${feedClause}`
++    await store.executeSql(updateSql, args)
++    return changed
+   }
+ 
+   async updateHtmlContent(articleId: number, htmlContent: string): Promise<void> {

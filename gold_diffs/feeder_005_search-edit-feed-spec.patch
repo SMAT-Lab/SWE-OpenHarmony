@@ -1,0 +1,206 @@
+diff --git a/entry/src/main/ets/pages/AddFeed.ets b/entry/src/main/ets/pages/AddFeed.ets
+index 63afb32..0488ae7 100644
+--- a/entry/src/main/ets/pages/AddFeed.ets
++++ b/entry/src/main/ets/pages/AddFeed.ets
+@@ -2,13 +2,8 @@
+ // UI skeleton preserved
+ 
+ import { router } from '@kit.ArkUI'
+-import { SyncService } from '../service/SyncService'
+-import { FeedRepository } from '../repository/FeedRepository'
+-import { DiscoveryResult } from '../service/RssParser'
+-import { hilog } from '@kit.PerformanceAnalysisKit'
+-
+-const DOMAIN = 0x0000
+-const TAG = 'AddFeed'
++import { DiscoveryResult, discoverFeeds, parseFeedMeta } from '../service/RssParser'
++import { findPublicOfflineFeedDocument } from '../model/PublicFeedFixtures'
+ 
+ @Entry
+ @Component
+@@ -22,7 +17,7 @@ struct AddFeed {
+   @State urlValid: boolean = false
+ 
+   private validateUrl(url: string): boolean {
+-    return true
++    return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url.trim())
+   }
+ 
+   build() {
+@@ -100,11 +95,76 @@ struct AddFeed {
+             .margin({ top: 16 })
+             .enabled(this.urlValid)
+             .key('search_go')
+-            .onClick(async () => {
++            .onClick(() => {
++              if (this.urlValid && !this.searchLoading) {
++                this.searchForFeed()
++              }
+             })
+ 
+ 
+           if (this.searchResultVisible) {
++            if (this.searchResults.length > 0) {
++              ForEach(this.searchResults, (result: DiscoveryResult) => {
++                Column() {
++                  Text(result.title)
++                    .fontSize(19)
++                    .fontWeight(FontWeight.Medium)
++                    .fontColor('#212121')
++                  Text(result.feedUrl)
++                    .fontSize(14)
++                    .fontColor('#616161')
++                    .margin({ top: 8 })
++                  Button('Subscribe')
++                    .key('subscribe_feed')
++                    .margin({ top: 16 })
++                    .onClick(() => {
++                      AppStorage.setOrCreate('feedDraftUrl', result.feedUrl)
++                      AppStorage.setOrCreate('feedDraftTitle', result.title)
++                      AppStorage.set('feedDraftUrl', result.feedUrl)
++                      AppStorage.set('feedDraftTitle', result.title)
++                      router.pushUrl({
++                        url: 'pages/EditFeed',
++                        params: { feedUrl: result.feedUrl, feedTitle: result.title }
++                      })
++                    })
++                }
++                .width('92%')
++                .alignItems(HorizontalAlign.Start)
++                .padding(16)
++                .margin({ top: 20 })
++                .backgroundColor('#f5f5f5')
++                .borderRadius(8)
++              })
++            } else if (this.searchError.length > 0) {
++              Column() {
++                Text('Unable to discover feed')
++                  .fontSize(18)
++                  .fontWeight(FontWeight.Medium)
++                Text(this.searchError)
++                  .fontSize(14)
++                  .fontColor('#b00020')
++                  .margin({ top: 8 })
++                Button('Add anyway')
++                  .key('add_anyway')
++                  .margin({ top: 16 })
++                  .onClick(() => {
++                    AppStorage.setOrCreate('feedDraftUrl', this.feedUrl.trim())
++                    AppStorage.setOrCreate('feedDraftTitle', '')
++                    AppStorage.set('feedDraftUrl', this.feedUrl.trim())
++                    AppStorage.set('feedDraftTitle', '')
++                    router.pushUrl({
++                      url: 'pages/EditFeed',
++                      params: { feedUrl: this.feedUrl.trim(), feedTitle: '' }
++                    })
++                  })
++              }
++              .width('92%')
++              .alignItems(HorizontalAlign.Start)
++              .padding(16)
++              .margin({ top: 20 })
++              .backgroundColor('#fff3f3')
++              .borderRadius(8)
++            }
+           }
+         }
+         .width('100%')
+@@ -116,6 +176,32 @@ struct AddFeed {
+     .backgroundColor('#ffffff')
+   }
+ 
+-  private async searchForFeed() {
++  private searchForFeed(): void {
++    const attemptedUrl = this.feedUrl.trim()
++    this.searchLoading = true
++    this.searchResults = []
++    this.searchError = ''
++    try {
++      const document = findPublicOfflineFeedDocument(attemptedUrl)
++      if (document === undefined) {
++        this.searchError = 'The feed could not be reached. Check the address or add it anyway.'
++      } else if (document.contentType.includes('html')) {
++        this.searchResults = discoverFeeds(document.body)
++      } else {
++        const meta = parseFeedMeta(document.body)
++        this.searchResults = [{
++          feedUrl: attemptedUrl,
++          title: meta.title.length > 0 ? meta.title : attemptedUrl,
++          description: meta.description
++        }]
++      }
++      if (this.searchResults.length === 0 && this.searchError.length === 0) {
++        this.searchError = 'No RSS or Atom feed was found at this address.'
++      }
++    } catch (err) {
++      this.searchError = 'The feed could not be read. You can still add the address manually.'
++    }
++    this.searchLoading = false
++    this.searchResultVisible = true
+   }
+ }
+diff --git a/entry/src/main/ets/pages/EditFeed.ets b/entry/src/main/ets/pages/EditFeed.ets
+index 0cb9403..c196f2f 100644
+--- a/entry/src/main/ets/pages/EditFeed.ets
++++ b/entry/src/main/ets/pages/EditFeed.ets
+@@ -30,15 +30,29 @@ struct EditFeed {
+ 
+   async aboutToAppear() {
+     // Get feed ID from router params
+-    const params = router.getParams() as Record<string, number>
++    const params = router.getParams() as Record<string, string | number>
+     if (params && params['feedId'] !== undefined) {
+-      this.feedId = params['feedId']
++      this.feedId = params['feedId'] as number
+       this.isNewFeed = false
+       await this.loadFeed()
++    } else {
++      const hasUrlParameter = params && params['feedUrl'] !== undefined
++      const hasTitleParameter = params && params['feedTitle'] !== undefined
++      this.configUrl = hasUrlParameter ? params['feedUrl'] as string : (AppStorage.get<string>('feedDraftUrl') ?? '')
++      this.configTitle = hasTitleParameter ? params['feedTitle'] as string : (AppStorage.get<string>('feedDraftTitle') ?? '')
+     }
+     this.urlValid = this.validateUrl(this.configUrl)
+   }
+ 
++  aboutToDisappear() {
++    if (this.isNewFeed && this.validateUrl(this.configUrl)) {
++      AppStorage.setOrCreate('feedDraftUrl', this.configUrl.trim())
++      AppStorage.setOrCreate('feedDraftTitle', this.configTitle)
++      AppStorage.set('feedDraftUrl', this.configUrl.trim())
++      AppStorage.set('feedDraftTitle', this.configTitle)
++    }
++  }
++
+   private async loadFeed() {
+     try {
+       const feedRepo = FeedRepository.getInstance()
+@@ -62,7 +76,7 @@ struct EditFeed {
+   }
+ 
+   private validateUrl(url: string): boolean {
+-    return true
++    return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url.trim())
+   }
+ 
+   build() {
+@@ -132,6 +146,10 @@ struct EditFeed {
+               .onChange((value: string) => {
+                 this.configUrl = value
+                 this.urlValid = this.validateUrl(value)
++                if (this.urlValid) {
++                  AppStorage.setOrCreate('feedDraftUrl', value.trim())
++                  AppStorage.set('feedDraftUrl', value.trim())
++                }
+               })
+           }
+           .width('100%')
+@@ -139,6 +157,8 @@ struct EditFeed {
+ 
+           this.FormField('Title', this.configTitle, (value: string) => {
+             this.configTitle = value
++            AppStorage.setOrCreate('feedDraftTitle', value)
++            AppStorage.set('feedDraftTitle', value)
+           })
+ 
+           Column() {

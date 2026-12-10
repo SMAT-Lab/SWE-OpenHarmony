@@ -1,0 +1,279 @@
+diff --git a/entry/src/main/ets/components/NoteCard.ets b/entry/src/main/ets/components/NoteCard.ets
+index 7d83642..2d0c802 100644
+--- a/entry/src/main/ets/components/NoteCard.ets
++++ b/entry/src/main/ets/components/NoteCard.ets
+@@ -7,6 +7,7 @@ export struct NoteCard {
+   @Prop note: Note;
+   @Prop selected: boolean = false;
+   @Prop compactTags: boolean = false;
++  @Prop showNotebook: boolean = false;
+   @Prop forceColorFill: boolean = false;
+   @Prop gridWidth: string | number = '100%';
+   @Prop listPreviewLimit: number = 5;
+@@ -178,6 +179,13 @@ export struct NoteCard {
+           .lineHeight(this.note.isMarkdown ? 32 : 21)
+       }
+ 
++      if (this.showNotebook && this.note.notebook !== null && this.note.notebook.length > 0) {
++        Text(this.note.notebook)
++          .fontSize(14)
++          .fontColor(Style.textSecondary)
++          .margin({ top: 8 })
++      }
++
+       if (this.note.tags.length > 0) {
+         Flex({ wrap: FlexWrap.Wrap }) {
+           ForEach(this.visibleTags(), (tag: string) => {
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483a..aadc728 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -6,6 +6,8 @@ import { AppState } from '../state/AppState';
+ const DOMAIN = 0x0000;
+ 
+ export default class EntryAbility extends UIAbility {
++  private stateReady: Promise<void> = Promise.resolve();
++
+   // Keep the public benchmark fixture deterministic in light color mode.
+   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+     try {
+@@ -13,19 +15,19 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+     }
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+   }
+ 
+   // Applies optional public route and preference launch parameters.
+   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+   }
+ 
+-  private applyState(want: Want): void {
++  private async applyState(want: Want): Promise<void> {
+     const params = want.parameters as Record<string, Object> | undefined;
+     const state = AppState.getInstance();
+-    state.init(params === undefined ? null : params);
++    await state.init(this.context, params === undefined ? null : params);
+   }
+ 
+   onDestroy(): void {
+@@ -35,12 +37,16 @@ export default class EntryAbility extends UIAbility {
+   onWindowStageCreate(windowStage: window.WindowStage): void {
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+ 
+-    windowStage.loadContent('pages/Index', (err) => {
+-      if (err.code) {
+-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
+-        return;
+-      }
+-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++    this.stateReady.then(() => {
++      windowStage.loadContent('pages/Index', (err) => {
++        if (err.code) {
++          hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
++          return;
++        }
++        hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++      });
++    }).catch((err: Object) => {
++      hilog.error(DOMAIN, 'testTag', 'Failed to initialize state. Cause: %{public}s', JSON.stringify(err));
+     });
+   }
+ 
+diff --git a/entry/src/main/ets/pages_feature/MainPage.ets b/entry/src/main/ets/pages_feature/MainPage.ets
+index 345df08..de3e576 100644
+--- a/entry/src/main/ets/pages_feature/MainPage.ets
++++ b/entry/src/main/ets/pages_feature/MainPage.ets
+@@ -336,6 +336,7 @@ export struct MainPage {
+             note: n,
+             selected: this.app().isSelected(n.id),
+             compactTags: true,
++            showNotebook: this.state !== 'drawer_nav',
+             gridWidth: '100%',
+             onTap: () => {
+               if (this.isSelection()) {
+@@ -375,6 +376,7 @@ export struct MainPage {
+           NoteCard({
+             note: n,
+             compactTags: false,
++            showNotebook: this.state !== 'drawer_nav',
+             gridWidth: '100%',
+             listPreviewLimit: 4,
+             previewMaxLines: n.id === 2 ? 7 : -1,
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..09d76a5 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -1,5 +1,8 @@
+ import { Note, Notebook, TagItem, NoteColor, Task } from '../model/Data';
+ import { NOTES, ARCHIVED_NOTES, TRASHED_NOTES, NOTEBOOKS, TAGS } from '../model/Seed';
++import { preferences } from '@kit.ArkData';
++
++const NOTEBOOK_STATE_KEY = 'qp_notebook_state';
+ 
+ // Quillpad app-wide state container.
+ //
+@@ -60,6 +63,11 @@ export interface Route {
+   param: string;         // for editor_view:3 -> "3"
+ }
+ 
++interface NotebookState {
++  notebooks: Notebook[];
++  notes: Note[];
++}
++
+ function defPrefs(): Prefs {
+   const p: Prefs = {
+     themeMode: ThemeMode.System,
+@@ -156,10 +164,13 @@ export class AppState {
+   notebookFilter: string = '';        // '' = All Notes, '__none__' = no-notebook pseudo
+   tagAssignmentNoteId: number = -1;
+   nextId: number = 100;
++  notebookStateRestored: boolean = false;
+ 
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
+ 
++  private stateStore: preferences.Preferences | null = null;
++
+   private constructor() {}
+ 
+   static getInstance(): AppState {
+@@ -171,12 +182,28 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
+-  init(wantParams: Record<string, Object> | null): void {
++  async init(context: Context, wantParams: Record<string, Object> | null): Promise<void> {
+     this.applySeed();
++    this.stateStore = await preferences.getPreferences(context, 'quillpad_notebooks');
++    const saved: string = await this.stateStore.get(NOTEBOOK_STATE_KEY, '') as string;
++    if (saved.length > 0) {
++      const restored: NotebookState = JSON.parse(saved) as NotebookState;
++      this.notebooks = restored.notebooks;
++      this.notes = restored.notes;
++      this.notebookStateRestored = true;
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+ 
++  private async persistNotebooks(): Promise<void> {
++    if (this.stateStore !== null) {
++      const state: NotebookState = { notebooks: this.notebooks, notes: this.notes };
++      await this.stateStore.put(NOTEBOOK_STATE_KEY, JSON.stringify(state));
++      await this.stateStore.flush();
++    }
++  }
++
+   applySeed(): void {
+     this.notes = NOTES.map(cloneNote)
+       .concat(ARCHIVED_NOTES.map(cloneNote))
+@@ -193,6 +220,7 @@ export class AppState {
+     this.notebookFilter = '';
+     this.tagAssignmentNoteId = -1;
+     this.nextId = 100;
++    this.notebookStateRestored = false;
+     this.routeOriginStack = [];
+   }
+ 
+@@ -484,18 +512,69 @@ export class AppState {
+   }
+ 
+   // ----- notebooks ---------------------------------------------------
++  private notebookNameError(name: string, excludedId: number = -1): string {
++    const normalized: string = name.trim().toLowerCase();
++    if (normalized.length === 0) return 'Notebook name is required';
++    for (let i = 0; i < this.notebooks.length; i++) {
++      if (this.notebooks[i].id !== excludedId &&
++        this.notebooks[i].name.toLowerCase() === normalized) return 'Notebook already exists';
++    }
++    return '';
++  }
++
+   createNotebook(name: string): string {
+-    this.refreshAfterAction();
+-    return this.toast;
++    const clean: string = name.trim();
++    const error: string = this.notebookNameError(clean);
++    if (error.length > 0) return error;
++    let nextNotebookId: number = 1;
++    for (let i = 0; i < this.notebooks.length; i++) {
++      if (this.notebooks[i].id >= nextNotebookId) nextNotebookId = this.notebooks[i].id + 1;
++    }
++    this.notebooks.push({ id: nextNotebookId, name: clean });
++    this.persistNotebooks();
++    this.bumpVersion();
++    return '';
+   }
+ 
+   renameNotebook(id: number, name: string): string {
+-    this.refreshAfterAction();
+-    return this.toast;
++    const clean: string = name.trim();
++    const error: string = this.notebookNameError(clean, id);
++    if (error.length > 0) return error;
++    let oldName: string = '';
++    for (let i = 0; i < this.notebooks.length; i++) {
++      if (this.notebooks[i].id === id) {
++        oldName = this.notebooks[i].name;
++        this.notebooks[i].name = clean;
++        break;
++      }
++    }
++    if (oldName.length === 0) return 'Notebook not found';
++    for (let i = 0; i < this.notes.length; i++) {
++      if (this.notes[i].notebook === oldName) this.notes[i].notebook = clean;
++    }
++    if (this.notebookFilter === oldName) this.notebookFilter = clean;
++    this.persistNotebooks();
++    this.bumpVersion();
++    return '';
+   }
+ 
+   deleteNotebook(id: number): void {
+-    this.refreshAfterAction();
++    let oldName: string = '';
++    this.notebooks = this.notebooks.filter((notebook: Notebook): boolean => {
++      if (notebook.id === id) {
++        oldName = notebook.name;
++        return false;
++      }
++      return true;
++    });
++    if (oldName.length > 0) {
++      for (let i = 0; i < this.notes.length; i++) {
++        if (this.notes[i].notebook === oldName) this.notes[i].notebook = null;
++      }
++      if (this.notebookFilter === oldName) this.notebookFilter = '__none__';
++    }
++    this.persistNotebooks();
++    this.bumpVersion();
+   }
+ 
+   sortedNotebooks(): Notebook[] {
+@@ -524,8 +603,18 @@ export class AppState {
+   // ----- search ------------------------------------------------------
+   runSearch(query: string): Note[] {
+     this.searchQuery = query;
+-    this.refreshAfterAction();
+-    return [];
++    const normalized: string = query.trim().toLowerCase();
++    if (normalized.length === 0) return [];
++    return this.notes.filter((note: Note): boolean => {
++      const fields: string[] = [note.title, note.content];
++      if (note.notebook !== null) fields.push(note.notebook as string);
++      for (let i = 0; i < note.tags.length; i++) fields.push(note.tags[i]);
++      for (let i = 0; i < note.tasks.length; i++) fields.push(note.tasks[i].content);
++      for (let i = 0; i < fields.length; i++) {
++        if (fields[i].toLowerCase().indexOf(normalized) >= 0) return true;
++      }
++      return false;
++    });
+   }
+ 
+   // ----- toast -------------------------------------------------------

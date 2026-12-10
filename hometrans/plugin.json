@@ -1,0 +1,17 @@
+{
+  "name": "a2h-end-to-end",
+  "version": "0.1.0",
+  "description": "Project-local Claude Code plugin for the A2H Android-to-HarmonyOS pipeline and benchmark packaging workflow.",
+  "keywords": [
+    "android",
+    "harmonyos",
+    "a2h",
+    "code-conversion",
+    "benchmark",
+    "hypium",
+    "arkui",
+    "gui-first",
+    "emulator",
+    "ios-simulator"
+  ]
+}

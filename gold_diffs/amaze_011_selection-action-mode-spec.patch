@@ -1,0 +1,272 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 3bdbad8..c00be50 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -1,5 +1,7 @@
+ import { getBenchmarkLaunch } from '../runtime/BenchmarkLaunch';
+ 
++PersistentStorage.persistProp('selection.alarmsMovedToDocuments', false);
++
+ interface FileRow {
+   name: string;
+   date: string;
+@@ -79,6 +81,9 @@ struct Index {
+   @State private selectedNames: string[] = [];
+   @State private selectionAnchorNames: string[] = [];
+   @State private selectionCriteriaOpen: boolean = false;
++  @State private pasteOperation: string = '';
++  @State private pasteSourceNames: string[] = [];
++  @StorageLink('selection.alarmsMovedToDocuments') private alarmsMovedToDocuments: boolean = false;
+   @State private editorText: string = EDITOR_FIXTURE_TEXT;
+   @State private bookmarks: Bookmark[] = [
+     { label: 'Documents', path: '/storage/emulated/0/Documents' }
+@@ -306,6 +311,8 @@ struct Index {
+     this.selectedNames = [];
+     this.selectionAnchorNames = [];
+     this.selectionCriteriaOpen = false;
++    this.pasteOperation = '';
++    this.pasteSourceNames = [];
+     this.editorText = EDITOR_FIXTURE_TEXT;
+   }
+ 
+@@ -444,6 +451,10 @@ struct Index {
+   }
+ 
+   private currentFolderRows(): FileRow[] {
++    if (this.currentFolderTitle === 'Documents') {
++      return this.alarmsMovedToDocuments ?
++        [{ name: 'Alarms', date: 'Jun 25 | 1:32 PM', kind: 'folder' }] : [];
++    }
+     if (this.currentFolderSegments.length <= 1) {
+       return this.folderFiles;
+     }
+@@ -534,9 +545,18 @@ struct Index {
+       this.recordAction(`${item.name} selected in trash`);
+       return;
+     }
++    const wasInSelectionMode: boolean = this.selectionMode;
+     this.enterSelectionModeForCurrentSurface();
+-    this.selectedNames = [];
+-    this.selectionAnchorNames = [];
++    if (!wasInSelectionMode) {
++      this.selectedNames = [item.name];
++      this.selectionAnchorNames = [item.name];
++    } else if (this.selectedNames.includes(item.name)) {
++      this.selectedNames = this.selectedNames.filter((name: string) => name !== item.name);
++      this.selectionAnchorNames = this.selectionAnchorNames.filter((name: string) => name !== item.name);
++    } else {
++      this.selectedNames = [...this.selectedNames, item.name];
++      this.selectionAnchorNames = [...this.selectionAnchorNames, item.name];
++    }
+     this.selectionCriteriaOpen = false;
+     this.updateSelectionStatus();
+   }
+@@ -673,11 +693,16 @@ struct Index {
+     this.selectionMode = true;
+   }
+ 
++  private rootRows(): FileRow[] {
++    return this.alarmsMovedToDocuments ?
++      this.files.filter((row: FileRow) => row.name !== 'Alarms') : this.files;
++  }
++
+   private activeSelectionRows(): FileRow[] {
+     if (this.selectionScope === 'folder_open') {
+       return this.currentFolderRows();
+     }
+-    return this.files;
++    return this.rootRows();
+   }
+ 
+   private isFileSelected(item: FileRow): boolean {
+@@ -790,6 +815,7 @@ struct Index {
+ 
+   private selectAllVisibleRows(): void {
+     this.selectionMode = true;
++    this.replaceSelectionWith(this.activeSelectionRows().map((row: FileRow) => row.name), false);
+     this.selectionCriteriaOpen = false;
+     this.closeSelectionOverlay();
+     this.updateSelectionStatus();
+@@ -797,22 +823,37 @@ struct Index {
+ 
+   private selectInverseVisibleRows(): void {
+     this.selectionMode = true;
++    this.replaceSelectionWith(this.activeSelectionRows()
++      .filter((row: FileRow) => !this.selectedNames.includes(row.name))
++      .map((row: FileRow) => row.name), false);
+     this.selectionCriteriaOpen = false;
+     this.closeSelectionOverlay();
+     this.updateSelectionStatus();
+   }
+ 
+-  private handleSelectionCriteria(_label: string): void {
++  private handleSelectionCriteria(label: string): void {
+     this.selectionMode = true;
+-    this.selectionCriteriaOpen = true;
++    if (label === 'All') {
++      this.replaceSelectionWith(this.activeSelectionRows().map((row: FileRow) => row.name), false);
++    } else if (label === 'Folders') {
++      this.replaceSelectionWith(this.selectNamesByKind('folder'), false);
++    } else if (label === 'Files') {
++      this.replaceSelectionWith(this.selectNamesByKind('file'), false);
++    } else if (label === 'Images') {
++      this.replaceSelectionWith(this.activeSelectionRows()
++        .filter((row: FileRow) => ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(this.extensionKey(row.name)))
++        .map((row: FileRow) => row.name), false);
++    }
++    this.selectionCriteriaOpen = false;
++    this.closeSelectionOverlay();
+     this.updateSelectionStatus();
+   }
+ 
+   private handleSelectionMenuAction(item: string): void {
+     if (item === 'Select all') {
+-      this.recordAction(item);
++      this.selectAllVisibleRows();
+     } else if (item === 'Select inverse') {
+-      this.recordAction(item);
++      this.selectInverseVisibleRows();
+     } else if (item === 'Select by type') {
+       this.recordAction(item);
+     } else if (item === 'Select by date') {
+@@ -835,7 +876,12 @@ struct Index {
+       this.setActionState('rename_dialog', item);
+     } else if (item === 'Cut' || item === 'Copy') {
+       this.selectionCriteriaOpen = false;
+-      this.setActionState('paste_mode', item);
++      this.pasteOperation = item;
++      this.pasteSourceNames = [...this.selectedNames];
++      const target: string = this.selectionScope === 'folder_open' ? 'folder_open' : 'main_default';
++      this.clearSelectionState(false);
++      this.setState(target);
++      this.recordAction(`${item} staged`);
+     } else {
+       this.closeSelectionOverlay();
+       this.updateSelectionStatus(item);
+@@ -874,6 +920,22 @@ struct Index {
+     }
+   }
+ 
++  private cancelPasteOperation(): void {
++    this.pasteOperation = '';
++    this.pasteSourceNames = [];
++    this.recordAction('CANCEL');
++  }
++
++  private confirmPasteOperation(): void {
++    if (this.pasteOperation === 'Cut' && this.pasteSourceNames.includes('Alarms') &&
++      this.stateId === 'folder_open' && this.currentFolderTitle === 'Documents') {
++      this.alarmsMovedToDocuments = true;
++    }
++    this.pasteOperation = '';
++    this.pasteSourceNames = [];
++    this.recordAction('PASTE');
++  }
++
+   private stateToken(label: string): string {
+     return label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+   }
+@@ -1385,7 +1447,7 @@ struct Index {
+       ListItem() {
+         this.HeaderBlock('Folders')
+       }
+-      ForEach(this.files.slice(0, limit), (item: FileRow) => {
++      ForEach(this.rootRows().slice(0, limit), (item: FileRow) => {
+         ListItem() {
+           Column() {
+             this.FileListRow(item)
+@@ -2044,6 +2106,19 @@ struct Index {
+         .maxLines(1)
+         .textOverflow({ overflow: TextOverflow.Ellipsis })
+         .margin({ top: 5 })
++      if (this.selectedNames.length > 1) {
++        Row({ space: 12 }) {
++          ForEach(this.selectedNames.slice(0, 3), (name: string) => {
++            Text(name)
++              .fontSize(14)
++              .fontColor(PRIMARY_DARK)
++              .accessibilityText(name)
++              .accessibilityDescription('Selected item')
++          }, (name: string) => name)
++        }
++        .width('100%')
++        .margin({ top: 4 })
++      }
+       Row() {
+         Column() {
+           Text(this.selectionCountLabel())
+@@ -2079,7 +2154,7 @@ struct Index {
+       .accessibilityDescription('item count dropdown open selection criteria popup')
+       .onClick(() => this.openSelectionCriteria())
+     }
+-    .height(166)
++    .height(this.selectedNames.length > 1 ? 190 : 166)
+     .width('100%')
+     .padding({ left: 18, right: 18, top: 10, bottom: 12 })
+     .backgroundColor('#E8EAF6')
+@@ -2898,43 +2973,30 @@ struct Index {
+         .width('100%')
+         .height('100%')
+       }
+-      if (this.stateId === 'paste_mode') {
+-        Stack({ alignContent: Alignment.Bottom }) {
+-          Column() {
+-            Text('Documents')
+-              .fontSize(16)
+-              .fontColor(TEXT_PRIMARY)
+-              .width('100%')
+-              .padding({ left: 22, right: 22, top: 12, bottom: 12 })
+-              .backgroundColor('#FFFFFF')
+-              .accessibilityText('Documents')
+-              .accessibilityDescription('Paste destination Documents')
+-              .onClick(() => this.recordAction('Documents'))
+-            Row() {
+-            Text('PASTE')
+-              .fontSize(14)
+-              .fontColor('#FFFFFF')
+-              .fontWeight(FontWeight.Medium)
+-              .padding({ left: 22, right: 22, top: 14, bottom: 14 })
+-              .backgroundColor(PRIMARY)
+-              .onClick(() => this.setActionState('main_default', 'PASTE'))
+-            Text('CANCEL')
+-              .fontSize(14)
+-              .fontColor(PRIMARY)
+-              .fontWeight(FontWeight.Medium)
+-              .padding({ left: 22, right: 22, top: 14, bottom: 14 })
+-              .backgroundColor('#FFFFFF')
+-              .onClick(() => this.setActionState('main_default', 'CANCEL'))
+-          }
+-          .width('100%')
+-          .padding({ left: 12, right: 12, bottom: 20 })
+-          .backgroundColor('#FFFFFF')
+-          }
+-          .width('100%')
+-          .backgroundColor('#FFFFFF')
++      if (this.pasteOperation.length > 0) {
++        Row() {
++          Text('PASTE')
++            .fontSize(14)
++            .fontColor('#FFFFFF')
++            .fontWeight(FontWeight.Medium)
++            .padding({ left: 22, right: 22, top: 14, bottom: 14 })
++            .backgroundColor(PRIMARY)
++            .accessibilityText('PASTE')
++            .accessibilityDescription('PASTE staged operation')
++            .onClick(() => this.confirmPasteOperation())
++          Text('CANCEL')
++            .fontSize(14)
++            .fontColor(PRIMARY)
++            .fontWeight(FontWeight.Medium)
++            .padding({ left: 22, right: 22, top: 14, bottom: 14 })
++            .backgroundColor('#FFFFFF')
++            .accessibilityText('CANCEL')
++            .accessibilityDescription('CANCEL staged operation')
++            .onClick(() => this.cancelPasteOperation())
+         }
+         .width('100%')
+-        .height('100%')
++        .padding({ left: 12, right: 12, top: 8, bottom: 20 })
++        .backgroundColor('#FFFFFF')
+       }
+       if (this.stateId === 'cloud_connection') {
+         this.SimpleSurface('Cloud Connection', ['Google Drive', 'Dropbox', 'Add account'])

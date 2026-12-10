@@ -1,0 +1,83 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 3ec825c6cf10cd2ff17856cb9b0c25fe9040721f..baa11e34e6317e1e64485a144b7a3f93c398daeb 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -33,6 +33,12 @@ const SURFACE: string = '#FFFFFF';
+ const PAGE_BG: string = '#FAFAFA';
+ const SCRIM: string = '#66000000';
+ const EDITOR_FIXTURE_TEXT: string = 'Amaze sample note with resume resume markers';
++
++// Interface preferences live in AppStorage so the settings screen and file-list
++// surface share one model. PersistentStorage restores the values on a later launch.
++PersistentStorage.persistProp('interface.showHiddenFiles', false);
++PersistentStorage.persistProp('interface.showThumbnails', true);
++PersistentStorage.persistProp('interface.showSizes', true);
+ 
+ const MAIN_STATES: string[] = [
+   'main_default',
+@@ -75,6 +81,9 @@ struct Index {
+   @State private selectionAnchorNames: string[] = [];
+   @State private selectionCriteriaOpen: boolean = false;
+   @State private editorText: string = EDITOR_FIXTURE_TEXT;
++  @StorageLink('interface.showHiddenFiles') private showHiddenFiles: boolean = false;
++  @StorageLink('interface.showThumbnails') private showThumbnails: boolean = true;
++  @StorageLink('interface.showSizes') private showSizes: boolean = true;
+ 
+   private readonly files: FileRow[] = [
+     { name: 'Alarms', date: 'Jun 25 | 1:32 PM', kind: 'folder' },
+@@ -551,7 +560,16 @@ struct Index {
+   }
+ 
+   private handlePreference(row: PreferenceRow): void {
+-    if (row.control.indexOf('settings_') === 0) {
++    if (row.title === 'Show Hidden Files and Folders') {
++      this.showHiddenFiles = !this.showHiddenFiles;
++      this.recordAction(row.title);
++    } else if (row.title === 'Show Thumbnails') {
++      this.showThumbnails = !this.showThumbnails;
++      this.recordAction(row.title);
++    } else if (row.title === 'Show Sizes') {
++      this.showSizes = !this.showSizes;
++      this.recordAction(row.title);
++    } else if (row.control.indexOf('settings_') === 0) {
+       this.setActionState(row.control, row.title);
+     } else if (row.title === 'About Amaze File Manager') {
+       this.navigateState('about_page');
+@@ -562,15 +580,33 @@ struct Index {
+     }
+   }
+ 
+-  private preferenceChecked(row: PreferenceRow): boolean {
+-    if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
++  private preferenceChecked(row: PreferenceRow): boolean {
++    if (row.title === 'Show Hidden Files and Folders') {
++      return this.showHiddenFiles;
++    }
++    if (row.title === 'Show Thumbnails') {
++      return this.showThumbnails;
++    }
++    if (row.title === 'Show Sizes') {
++      return this.showSizes;
++    }
++    if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+       return this.lastPreferenceEnabled;
+     }
+     return row.checked === true;
+   }
+ 
+-  private preferenceSummary(row: PreferenceRow): string {
+-    if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
++  private preferenceSummary(row: PreferenceRow): string {
++    if (row.title === 'Show Hidden Files and Folders') {
++      return this.showHiddenFiles ? 'Enabled' : 'Disabled';
++    }
++    if (row.title === 'Show Thumbnails') {
++      return `${row.summary} - ${this.showThumbnails ? 'Enabled' : 'Disabled'}`;
++    }
++    if (row.title === 'Show Sizes') {
++      return `${row.summary} - ${this.showSizes ? 'Enabled' : 'Disabled'}`;
++    }
++    if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+       if (row.control === 'switch') {
+         return `${row.summary.length > 0 ? row.summary + ' - ' : ''}${this.lastPreferenceValue}`;
+       }

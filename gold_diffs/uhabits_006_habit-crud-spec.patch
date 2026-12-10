@@ -1,0 +1,201 @@
+diff --git a/entry/src/main/ets/common/AppRouter.ets b/entry/src/main/ets/common/AppRouter.ets
+index 5de8fa4aca147a944a29699accfede8e852a4737..e2b5f14d9b52c5bf13be7cdc06be91c30e6168fa 100644
+--- a/entry/src/main/ets/common/AppRouter.ets
++++ b/entry/src/main/ets/common/AppRouter.ets
+@@ -46,4 +46,8 @@ export class AppRouter {
+   static back(): void {
+     router.back()
+   }
++
++  static backToHabitList(): void {
++    router.replaceUrl({ url: 'pages/Index' })
++  }
+ }
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158be07f21a47b92e6c328382c0fb27293dac..e552daf5af204f24311810ba81ad2d736ea78eb5 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -6,6 +6,7 @@
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
++import { preferences } from '@kit.ArkData'
+ 
+ // Entry record type
+ export interface EntryRecord {
+@@ -89,11 +90,16 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private crudPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+-    // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.crudPrefs = await preferences.getPreferences(context, 'uhabits_habit_crud_data')
++    const stored = await this.crudPrefs.get('habits', '') as string
++    if (stored.length > 0) {
++      this.habits = JSON.parse(stored) as HabitData[]
++    }
+     this.resetIds()
+   }
+ 
+@@ -123,9 +129,11 @@ export class HabitDatabase {
+       this.habits.push(stored)
+       return stored.id
+     }
+-    // @feature:SPEC-DB — Pretend to insert but don't persist
+-    const fakeId = this.nextHabitId++
+-    return fakeId
++    const stored = JSON.parse(JSON.stringify(habit)) as HabitData
++    stored.id = this.nextHabitId++
++    this.habits.push(stored)
++    await this.persistHabits()
++    return stored.id
+   }
+ 
+   async updateHabit(habit: HabitData): Promise<number> {
+@@ -138,7 +146,13 @@ export class HabitDatabase {
+       }
+       return 0
+     }
+-    // @feature:SPEC-DB — Pretend to update but don't persist changes
++    for (let i = 0; i < this.habits.length; i++) {
++      if (this.habits[i].id === habit.id) {
++        this.habits[i] = JSON.parse(JSON.stringify(habit)) as HabitData
++        await this.persistHabits()
++        return 1
++      }
++    }
+     return 0
+   }
+ 
+@@ -149,8 +163,14 @@ export class HabitDatabase {
+       this.entries = this.entries.filter((e: EntryRecord) => e.habitId !== habitId)
+       return before - this.habits.length
+     }
+-    // @feature:SPEC-DB — Pretend to delete but don't actually remove
+-    return 0
++    const before = this.habits.length
++    this.habits = this.habits.filter((h: HabitData) => h.id !== habitId)
++    this.entries = this.entries.filter((e: EntryRecord) => e.habitId !== habitId)
++    const deleted = before - this.habits.length
++    if (deleted > 0) {
++      await this.persistHabits()
++    }
++    return deleted
+   }
+ 
+   async deleteHabits(habitIds: number[]): Promise<void> {
+@@ -339,6 +359,14 @@ export class HabitDatabase {
+     }
+   }
+ 
++  private async persistHabits(): Promise<void> {
++    if (this.crudPrefs === null) {
++      return
++    }
++    await this.crudPrefs.put('habits', JSON.stringify(this.habits))
++    await this.crudPrefs.flush()
++  }
++
+   private resetIds(): void {
+     let maxHabitId = 0
+     for (const habit of this.habits) {
+diff --git a/entry/src/main/ets/pages/EditHabitPage.ets b/entry/src/main/ets/pages/EditHabitPage.ets
+index 1ecb3814d28e0484265ff48ad0c275f3098575fc..74bc3be15e2c236901e5bb4bd3f7a6476f32cdda 100644
+--- a/entry/src/main/ets/pages/EditHabitPage.ets
++++ b/entry/src/main/ets/pages/EditHabitPage.ets
+@@ -34,6 +34,8 @@ struct EditHabitPage {
+   @State showFrequencyPicker: boolean = false
+   @State saveInProgress: boolean = false
+ 
++  private formScroller: Scroller = new Scroller()
++
+   private colorPickerController: CustomDialogController = new CustomDialogController({
+     builder: HabitColorPickerDialog({
+       selectedColorIndex: this.habitColorIndex,
+@@ -119,6 +121,8 @@ struct EditHabitPage {
+     if (this.habitType === HabitType.NUMERICAL) {
+       if (this.targetValue.trim().length === 0 || Number(this.targetValue) <= 0) {
+         this.targetError = 'Cannot be blank'
++        this.getUIContext().getFocusController().clearFocus()
++        this.formScroller.scrollTo({ xOffset: 0, yOffset: 170 })
+         valid = false
+       }
+     }
+@@ -169,7 +173,7 @@ struct EditHabitPage {
+       const rowId = await db.insertHabit(habit)
+       if (rowId > 0) {
+         promptAction.showToast({ message: 'Habit created' })
+-        AppRouter.back()
++        AppRouter.backToHabitList()
+       }
+     } else {
+       // Update existing habit
+@@ -189,7 +193,7 @@ struct EditHabitPage {
+         const rows = await db.updateHabit(existingHabit)
+         if (rows > 0) {
+           promptAction.showToast({ message: 'Habit changed' })
+-          AppRouter.back()
++          AppRouter.backToHabitList()
+         }
+       }
+     }
+@@ -232,7 +236,7 @@ struct EditHabitPage {
+       .backgroundColor(this.getHabitColor())
+       .alignItems(VerticalAlign.Center)
+ 
+-      Scroll() {
++      Scroll(this.formScroller) {
+         Column() {
+           // Name + Color row
+           Row() {
+@@ -351,9 +355,9 @@ struct EditHabitPage {
+ 
+           Row() {
+             Column() {
+-              Text('Target')
++              Text(this.targetError.length > 0 ? this.targetError : 'Target')
+                 .fontSize(12)
+-                .fontColor('#757575')
++                .fontColor(this.targetError.length > 0 ? '#F44336' : '#757575')
+                 .margin({ bottom: 4 })
+               TextInput({ text: this.targetValue, placeholder: 'e.g. 15' })
+                 .id('targetInput')
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 680354b9a0ed992921b5a0d376d0b16b9ecf9261..f3ed2fb5edb342bad14653e603f3aafc897efdc4 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -351,8 +351,16 @@ struct Index {
+             .fontSize(14)
+             .fontColor(Color.White)
+             .margin({ right: 16 })
+-            .onClick(() => {
+-              // Selection binding and edit dispatch are intentionally absent.
++            .onClick(async () => {
++              if (this.selectedHabitIds.length !== 1) {
++                return
++              }
++              const habit = await getHabitDatabase().getHabit(this.selectedHabitIds[0])
++              if (habit !== null) {
++                this.isSelectionMode = false
++                this.selectedHabitIds = []
++                AppRouter.toEditHabit(habit.id, habit.type, false)
++              }
+             })
+ 
+           Text('Color')
+@@ -685,10 +693,8 @@ struct Index {
+               .gesture(
+                 LongPressGesture()
+                   .onAction(() => {
+-                    // Preserve the long-press interaction route without completing
+-                    // the scored selection state; Gold restores selected count/actions.
+                     this.isSelectionMode = true
+-                    this.selectedHabitIds = []
++                    this.selectedHabitIds = [habit.id]
+                   })
+               )
+             }, (habit: HabitData) => `${habit.id}`)

@@ -1,0 +1,157 @@
+diff --git a/entry/src/main/ets/model/AppModel.ets b/entry/src/main/ets/model/AppModel.ets
+index f44f787..5324020 100644
+--- a/entry/src/main/ets/model/AppModel.ets
++++ b/entry/src/main/ets/model/AppModel.ets
+@@ -21,6 +21,7 @@ export class SK {
+   static readonly NOTEBOOK_ENTRIES: string = 'sk.notebook_entries';
+   static readonly FILE_CONTENTS: string = 'sk.file_contents';
+   static readonly TODO_TASKS: string = 'sk.todo_tasks';
++  static readonly TODO_SORT: string = 'sk.todo_sort';
+   static readonly QUICKNOTE_TEXT: string = 'sk.quicknote_text';
+   static readonly CUR_TAB: string = 'sk.current_tab';
+   static readonly CUR_ROUTE: string = 'sk.current_route';
+@@ -145,6 +146,50 @@ export function parseTodo(line: string): TodoTask {
+   return task;
+ }
+ 
++function today(): string {
++  const d: Date = new Date();
++  return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
++}
++
++export function toggleTodoLine(line: string): string {
++  if (line.startsWith('x ')) {
++    const match: RegExpMatchArray | null = line.match(/^x\s+\d{4}-\d{2}-\d{2}\s+/);
++    return match === null ? line.slice(2) : line.slice(match[0].length);
++  }
++  return `x ${today()} ${line}`;
++}
++
++export function setTodoPriority(line: string, priority: string): string {
++  const done: RegExpMatchArray | null = line.match(/^x\s+\d{4}-\d{2}-\d{2}\s+/);
++  const prefix: string = done === null ? '' : done[0];
++  let active: string = line.slice(prefix.length).replace(/^\([A-Z]\)\s+/, '');
++  if (priority.length > 0) { active = `(${priority}) ${active}`; }
++  return prefix + active;
++}
++
++export function setTodoDueDate(line: string, dueDate: string): string {
++  let result: string = line.replace(/(?:^|\s)due:\S+/g, '').replace(/\s+$/, '');
++  if (dueDate.length > 0) { result += ` due:${dueDate}`; }
++  return result;
++}
++
++export function addTodoToken(line: string, token: string): string {
++  return line.split(/\s+/).includes(token) ? line : `${line.replace(/\s+$/, '')} ${token}`;
++}
++
++export function sortTodoText(text: string, criterion: string): string {
++  const trailing: boolean = text.endsWith('\n');
++  const lines: string[] = text.split('\n').filter((line: string) => line.length > 0);
++  lines.sort((a: string, b: string): number => {
++    const ta: TodoTask = parseTodo(a); const tb: TodoTask = parseTodo(b);
++    let av: string = ta.text.toLowerCase(); let bv: string = tb.text.toLowerCase();
++    if (criterion === 'Priority') { av = ta.priority || 'Z'; bv = tb.priority || 'Z'; }
++    if (criterion === 'Due date') { av = ta.dueDate || '9999-99-99'; bv = tb.dueDate || '9999-99-99'; }
++    return av < bv ? -1 : (av > bv ? 1 : 0);
++  });
++  return lines.join('\n') + (trailing ? '\n' : '');
++}
++
+ export const SEED_TODO_POPULATED: TodoTask[] =
+   SEED_TODO_TEXT.trim().split('\n').map((line: string) => parseTodo(line));
+ 
+@@ -152,6 +197,7 @@ export function seedDefault(): void {
+   AppStorage.setOrCreate<FsEntry[]>(SK.NOTEBOOK_ENTRIES, SEED_NOTEBOOK_POPULATED);
+   AppStorage.setOrCreate<Record<string, string>>(SK.FILE_CONTENTS, SEED_FILE_CONTENTS);
+   AppStorage.setOrCreate<TodoTask[]>(SK.TODO_TASKS, SEED_TODO_POPULATED);
++  AppStorage.setOrCreate<string>(SK.TODO_SORT, '');
+   AppStorage.setOrCreate<string>(SK.QUICKNOTE_TEXT, SEED_QUICKNOTE_POPULATED);
+   AppStorage.setOrCreate<string>(SK.EDITOR_TEXT, SEED_DOC_MD_POPULATED);
+   AppStorage.setOrCreate<string>(SK.EDITOR_TITLE, 'sample.md');
+diff --git a/entry/src/main/ets/pages/EditorPage.ets b/entry/src/main/ets/pages/EditorPage.ets
+index 5cc15ea..9a900a6 100644
+--- a/entry/src/main/ets/pages/EditorPage.ets
++++ b/entry/src/main/ets/pages/EditorPage.ets
+@@ -8,7 +8,8 @@
+  * `editor_format_submenu` and `editor_*` ui_info page ids.
+  */
+ import {
+-  SK, SEED_TODO_EXTRA_CONTEXTS, SEED_TODO_PROJECTS
++  addTodoToken, setTodoDueDate, setTodoPriority, SK, SEED_TODO_EXTRA_CONTEXTS, SEED_TODO_PROJECTS,
++  sortTodoText, toggleTodoLine
+ } from '../model/AppModel';
+ 
+ @Entry
+@@ -17,6 +18,8 @@ struct EditorPage {
+   @StorageLink(SK.EDITOR_TEXT) private body: string = '';
+   @StorageLink(SK.EDITOR_TITLE) private title: string = 'sample';
+   @StorageLink(SK.EDITOR_FORMAT) private format: string = 'Markdown';
++  @StorageLink(SK.EDITOR_PATH) private path: string = '';
++  @StorageLink(SK.FILE_CONTENTS) private fileContents: Record<string, string> = {};
+   @State private showFileSettings: boolean = false;
+   @State private showFormatRadio: boolean = false;
+   @State private showShareSub: boolean = false;
+@@ -84,9 +87,34 @@ struct EditorPage {
+       this.todoDialog = 'due';
+     } else if (key === 'action_sort') {
+       this.todoDialog = 'sort';
++    } else if (key === 'action_toggle_done') {
++      this.applyTodoAction('completion');
+     }
+   }
+ 
++  private applyTodoAction(action: string): void {
++    const lines: string[] = this.body.split('\n');
++    if (action === 'archive') {
++      const done: string[] = lines.filter((line: string) => line.startsWith('x '));
++      this.body = lines.filter((line: string) => !line.startsWith('x ')).join('\n');
++      this.fileContents['done.txt'] = (this.fileContents['done.txt'] ?? '') +
++        done.filter((line: string) => line.length > 0).join('\n') + (done.length > 0 ? '\n' : '');
++    } else {
++      const index: number = lines.findIndex((line: string) => line.length > 0);
++      if (index < 0) { return; }
++      if (action === 'completion') { lines[index] = toggleTodoLine(lines[index]); }
++      else if (action === 'priority') {
++        lines[index] = setTodoPriority(lines[index], this.selectedTodoChoice === 'Clear priority' ? '' : this.selectedTodoChoice);
++      } else if (action === 'due') { lines[index] = setTodoDueDate(lines[index], this.dueDate); }
++      else if (action === 'context') { lines[index] = addTodoToken(lines[index], '@' + this.selectedTodoChoice); }
++      else if (action === 'project') { lines[index] = addTodoToken(lines[index], '+' + this.selectedTodoChoice); }
++      this.body = action === 'sort' ? sortTodoText(lines.join('\n'), this.selectedTodoChoice) : lines.join('\n');
++      if (action === 'sort') { AppStorage.set<string>(SK.TODO_SORT, this.selectedTodoChoice); }
++    }
++    this.fileContents[this.path] = this.body;
++    AppStorage.set<Record<string, string>>(SK.FILE_CONTENTS, this.fileContents);
++  }
++
+   private formatKey(label: string): string {
+     if (label === 'Plain Text') {
+       return 'format_option_plain_text';
+@@ -105,6 +133,9 @@ struct EditorPage {
+       this.previewMode = !this.previewMode;
+     } else if (key === 'action_search') {
+       this.showSearch = !this.showSearch;
++    } else if (key === 'action_save') {
++      this.fileContents[this.path] = this.body;
++      AppStorage.set<Record<string, string>>(SK.FILE_CONTENTS, this.fileContents);
+     }
+   }
+ 
+@@ -145,7 +176,7 @@ struct EditorPage {
+           .id('todotxt_due_date_input')
+           .onChange((value: string) => { this.dueDate = value; })
+           .margin({ left: 16, right: 16 })
+-        Button('Clear due date').key('todotxt_clear_due')
++        Button('Clear due date').key('todotxt_clear_due').onClick(() => { this.dueDate = ''; })
+       } else if (this.todoDialog === 'sort') {
+         Text('Sort by').fontSize(18).fontWeight(FontWeight.Medium).width('100%').padding(16)
+         ForEach(['Priority', 'Name', 'Due date'], (item: string) => {
+@@ -162,7 +193,7 @@ struct EditorPage {
+           .onClick(() => { this.todoDialog = ''; })
+         Button('OK').backgroundColor(Color.Transparent).fontColor('#1976D2').margin({ left: 8 })
+           .key('todotxt_action_ok')
+-          .onClick(() => { this.todoDialog = ''; })
++          .onClick(() => { this.applyTodoAction(this.todoDialog); this.todoDialog = ''; })
+       }.width('100%').justifyContent(FlexAlign.End).padding({ right: 8, bottom: 8 })
+     }
+     .width('92%')

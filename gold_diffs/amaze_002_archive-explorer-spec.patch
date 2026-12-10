@@ -1,0 +1,429 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 254fdf7..5c7fb07 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -329,10 +329,10 @@ struct Index {
+     AppStorage.setOrCreate<string>('a2h_state_id', state);
+   }
+ 
+-  private recordAction(_label: string): void {
+-    this.actionTick += 1;
+-    this.actionStatus = '';
+-  }
++  private recordAction(_label: string): void {
++    this.actionTick += 1;
++    this.actionStatus = '';
++  }
+ 
+   private handleRefresh(): void {
+     this.recordAction('List refreshed');
+@@ -485,13 +485,13 @@ struct Index {
+     return `${folderCount} folders and ${fileCount} files`;
+   }
+ 
+-  private openDrawerRow(row: DrawerRow): void {
+-    if (row.title === 'Settings') {
+-      this.navigateState('settings_root');
+-      return;
+-    }
+-    this.recordAction(row.title);
+-  }
++  private openDrawerRow(row: DrawerRow): void {
++    if (row.title === 'Settings') {
++      this.navigateState('settings_root');
++      return;
++    }
++    this.recordAction(row.title);
++  }
+ 
+   private openDrawerAction(row: DrawerRow): void {
+     if (row.title === 'Internal Storage') {
+@@ -501,23 +501,23 @@ struct Index {
+     }
+   }
+ 
+-  private openFileRow(item: FileRow): void {
+-    if (this.selectionMode && (this.stateId === 'main_default' || this.stateId === 'folder_open')) {
+-      this.selectFileRow(item);
+-      return;
+-    }
+-    if (this.stateId === 'main_default' && item.name === 'sample.zip') {
+-      this.setActionState('archive_mode', item.name);
+-      return;
+-    }
+-    this.recordAction(item.name);
+-  }
++  private openFileRow(item: FileRow): void {
++    if (this.selectionMode && (this.stateId === 'main_default' || this.stateId === 'folder_open')) {
++      this.selectFileRow(item);
++      return;
++    }
++    if (this.stateId === 'main_default' && item.name === 'sample.zip') {
++      this.setActionState('archive_mode', item.name);
++      return;
++    }
++    this.recordAction(item.name);
++  }
+ 
+   private selectFileRow(item: FileRow): void {
+-    if (this.stateId === 'archive_mode') {
+-      this.recordAction('Archive item selection');
+-      return;
+-    }
++    if (this.stateId === 'archive_mode') {
++      this.recordAction('Archive item selection');
++      return;
++    }
+     if (this.stateId === 'trash_bin') {
+       this.recordAction(`${item.name} selected in trash`);
+       return;
+@@ -535,25 +535,25 @@ struct Index {
+     this.updateSelectionStatus();
+   }
+ 
+-  private openFileRowOptions(item: FileRow): void {
+-    if (this.selectionMode) {
+-      this.openSelectionMenu();
+-    } else {
+-      this.recordAction(item.name);
+-    }
+-  }
+-
+-  private handlePreference(row: PreferenceRow): void {
+-    if (row.control.indexOf('settings_') === 0) {
+-      this.setActionState(row.control, row.title);
+-    } else if (row.title === 'About Amaze File Manager') {
+-      this.navigateState('about_page');
+-    } else if (row.title === 'App Language' || row.title === 'Theme' || row.title.indexOf('columns') >= 0) {
+-      this.setActionState(`setting_action_${this.stateToken(row.title)}`, row.title);
+-    } else {
+-      this.recordAction(row.title);
+-    }
+-  }
++  private openFileRowOptions(item: FileRow): void {
++    if (this.selectionMode) {
++      this.openSelectionMenu();
++    } else {
++      this.recordAction(item.name);
++    }
++  }
++
++  private handlePreference(row: PreferenceRow): void {
++    if (row.control.indexOf('settings_') === 0) {
++      this.setActionState(row.control, row.title);
++    } else if (row.title === 'About Amaze File Manager') {
++      this.navigateState('about_page');
++    } else if (row.title === 'App Language' || row.title === 'Theme' || row.title.indexOf('columns') >= 0) {
++      this.setActionState(`setting_action_${this.stateToken(row.title)}`, row.title);
++    } else {
++      this.recordAction(row.title);
++    }
++  }
+ 
+   private preferenceChecked(row: PreferenceRow): boolean {
+     if (this.lastPreferenceTitle === row.title && this.lastPreferenceValue.length > 0) {
+@@ -609,11 +609,17 @@ struct Index {
+     return row.summary.length > 0 ? `${row.summary} updated` : 'Updated';
+   }
+ 
+-  private handleArchiveAction(label: string): void {
+-    if (label === 'Select all') {
+-      this.recordAction(label);
+-    } else if (label === 'Extract selected') {
+-      this.setActionState('archive_extract_dialog', label);
++  private handleArchiveAction(label: string): void {
++    if (label === 'Select all') {
++      this.selectionMode = true;
++      this.selectionScope = 'archive_mode';
++      this.selectedNames = ['archive-folder', 'resume.txt', 'notes.txt'];
++      this.selectionAnchorNames = ['archive-folder', 'resume.txt', 'notes.txt'];
++      this.actionStatus = '3 items selected';
++    } else if (label === 'Extract selected') {
++      this.stateId = 'archive_extract_dialog';
++      AppStorage.setOrCreate<string>('a2h_state_id', 'archive_extract_dialog');
++      this.actionStatus = '3 selected: archive-folder, resume.txt, notes.txt';
+     } else if (label === 'Whole-archive extract') {
+       this.openWholeArchiveExtract();
+     } else {
+@@ -621,6 +627,13 @@ struct Index {
+     }
+   }
+ 
++  private confirmArchiveExtraction(): void {
++    this.clearSelectionState(false);
++    this.stateId = 'main_default';
++    AppStorage.setOrCreate<string>('a2h_state_id', 'main_default');
++    this.actionStatus = 'Extracted sample.zip; source sample.zip preserved';
++  }
++
+   private clearSelectionState(updateStatus: boolean = true): void {
+     this.selectionMode = false;
+     this.selectedNames = [];
+@@ -733,9 +746,9 @@ struct Index {
+     return '';
+   }
+ 
+-  private updateSelectionStatus(reason: string = ''): void {
+-    this.recordAction('Selection mutation');
+-  }
++  private updateSelectionStatus(reason: string = ''): void {
++    this.recordAction('Selection mutation');
++  }
+ 
+   private closeSelectionOverlay(): void {
+     this.setState(this.selectionScope === 'folder_open' ? 'folder_open' : 'main_default');
+@@ -760,39 +773,39 @@ struct Index {
+       .map((item: FileRow) => item.name);
+   }
+ 
+-  private selectAllVisibleRows(): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = false;
+-    this.closeSelectionOverlay();
+-    this.updateSelectionStatus();
+-  }
+-
+-  private selectInverseVisibleRows(): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = false;
+-    this.closeSelectionOverlay();
+-    this.updateSelectionStatus();
+-  }
+-
+-  private handleSelectionCriteria(_label: string): void {
+-    this.selectionMode = true;
+-    this.selectionCriteriaOpen = true;
+-    this.updateSelectionStatus();
+-  }
+-
+-  private handleSelectionMenuAction(item: string): void {
+-    if (item === 'Select all') {
+-      this.recordAction(item);
+-    } else if (item === 'Select inverse') {
+-      this.recordAction(item);
+-    } else if (item === 'Select by type') {
+-      this.recordAction(item);
+-    } else if (item === 'Select by date') {
+-      this.recordAction(item);
+-    } else if (item === 'Select similar') {
+-      this.recordAction(item);
+-    } else if (item === 'Select fill') {
+-      this.recordAction(item);
++  private selectAllVisibleRows(): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = false;
++    this.closeSelectionOverlay();
++    this.updateSelectionStatus();
++  }
++
++  private selectInverseVisibleRows(): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = false;
++    this.closeSelectionOverlay();
++    this.updateSelectionStatus();
++  }
++
++  private handleSelectionCriteria(_label: string): void {
++    this.selectionMode = true;
++    this.selectionCriteriaOpen = true;
++    this.updateSelectionStatus();
++  }
++
++  private handleSelectionMenuAction(item: string): void {
++    if (item === 'Select all') {
++      this.recordAction(item);
++    } else if (item === 'Select inverse') {
++      this.recordAction(item);
++    } else if (item === 'Select by type') {
++      this.recordAction(item);
++    } else if (item === 'Select by date') {
++      this.recordAction(item);
++    } else if (item === 'Select similar') {
++      this.recordAction(item);
++    } else if (item === 'Select fill') {
++      this.recordAction(item);
+     } else if (item === 'Compress') {
+       this.selectionCriteriaOpen = false;
+       this.setActionState('compress_dialog', item);
+@@ -814,27 +827,27 @@ struct Index {
+     }
+   }
+ 
+-  private handleActionRow(label: string): void {
+-    this.recordAction(label);
+-  }
+-
+-  private handleTextEditorAction(label: string): void {
+-    if (label === 'Save') {
+-      this.recordAction(label);
+-    } else if (label === 'Details') {
+-      this.setActionState('text_details_sheet', 'Text file properties');
+-    } else if (label === 'Find') {
+-      this.recordAction(label);
+-    } else if (label === 'Previous result') {
+-      this.recordAction(label);
+-    } else if (label === 'Next result') {
+-      this.recordAction(label);
+-    } else if (label === 'Monospace font') {
+-      this.setActionState('text_monospace', label);
+-    } else if (label === 'Open As') {
+-      this.setActionState('open_as_sheet', label);
+-    }
+-  }
++  private handleActionRow(label: string): void {
++    this.recordAction(label);
++  }
++
++  private handleTextEditorAction(label: string): void {
++    if (label === 'Save') {
++      this.recordAction(label);
++    } else if (label === 'Details') {
++      this.setActionState('text_details_sheet', 'Text file properties');
++    } else if (label === 'Find') {
++      this.recordAction(label);
++    } else if (label === 'Previous result') {
++      this.recordAction(label);
++    } else if (label === 'Next result') {
++      this.recordAction(label);
++    } else if (label === 'Monospace font') {
++      this.setActionState('text_monospace', label);
++    } else if (label === 'Open As') {
++      this.setActionState('open_as_sheet', label);
++    }
++  }
+ 
+   private openUnsavedChanges(): void {
+     this.editorModified = true;
+@@ -1013,7 +1026,7 @@ struct Index {
+       } else {
+         this.IconButton($r('app.media.ic_drawer_l'), 'Open navigation drawer', 'main_drawer_open')
+       }
+-      Text(this.selectionMode ? this.selectionCountLabel() : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
++      Text(this.selectionMode && this.selectionScope !== 'archive_mode' ? this.selectionCountLabel() : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
+         .fontSize(23)
+         .fontWeight(FontWeight.Medium)
+         .fontColor('#FFFFFF')
+@@ -1021,8 +1034,8 @@ struct Index {
+         .textOverflow({ overflow: TextOverflow.Ellipsis })
+         .layoutWeight(1)
+         .margin({ left: 8 })
+-        .accessibilityText(this.selectionMode ? `${this.selectionCountLabel()} item count dropdown` : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
+-        .accessibilityDescription(this.selectionMode ? 'item count dropdown' : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
++        .accessibilityText(this.selectionMode && this.selectionScope !== 'archive_mode' ? `${this.selectionCountLabel()} item count dropdown` : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
++        .accessibilityDescription(this.selectionMode && this.selectionScope !== 'archive_mode' ? 'item count dropdown' : (this.stateId === 'folder_open' ? this.currentFolderTitle : title))
+         .onClick(() => {
+           if (this.selectionMode) {
+             this.openSelectionCriteria();
+@@ -1916,12 +1929,12 @@ struct Index {
+             .padding({ left: 16, right: 24, top: 18, bottom: 20 })
+             .accessibilityText('CREATE')
+             .accessibilityDescription('CREATE')
+-            .enabled(createEnabled)
+-            .onClick(() => {
+-              if (createEnabled) {
+-                this.recordAction('CREATE');
+-              }
+-            })
++            .enabled(createEnabled)
++            .onClick(() => {
++              if (createEnabled) {
++                this.recordAction('CREATE');
++              }
++            })
+         } else {
+           Blank().layoutWeight(1)
+           Text('CANCEL')
+@@ -1937,12 +1950,12 @@ struct Index {
+             .padding({ left: 16, right: 24, top: 18, bottom: 20 })
+             .accessibilityText('CREATE')
+             .accessibilityDescription('CREATE')
+-            .enabled(createEnabled)
+-            .onClick(() => {
+-              if (createEnabled) {
+-                this.recordAction(title === 'Rename' ? 'RENAME' : 'CREATE');
+-              }
+-            })
++            .enabled(createEnabled)
++            .onClick(() => {
++              if (createEnabled) {
++                this.recordAction(title === 'Rename' ? 'RENAME' : 'CREATE');
++              }
++            })
+         }
+       }
+       .width('100%')
+@@ -2361,11 +2374,11 @@ struct Index {
+         .width('100%')
+         .backgroundColor('#FFFFFF')
+         .padding({ left: 16, right: 16 })
+-        .accessibilityText('Main text edit field')
+-        .accessibilityDescription('Main text edit field')
+-        .onChange((_value: string) => {
+-          this.recordAction('Text edit');
+-        })
++        .accessibilityText('Main text edit field')
++        .accessibilityDescription('Main text edit field')
++        .onChange((_value: string) => {
++          this.recordAction('Text edit');
++        })
+       Column({ space: 4 }) {
+         this.TextEditorActionButton('Save', 'Write editor text and clear modified state')
+         this.TextEditorActionButton('Details', 'Show file properties')
+@@ -2383,11 +2396,11 @@ struct Index {
+         .fontSize(15)
+         .backgroundColor('#F5F5F5')
+         .margin({ left: 16, right: 16, top: 12 })
+-        .accessibilityText('Search query field')
+-        .accessibilityDescription('Search query field')
+-        .onChange((_value: string) => {
+-          this.recordAction(this.editorOutcome);
+-        })
++        .accessibilityText('Search query field')
++        .accessibilityDescription('Search query field')
++        .onChange((_value: string) => {
++          this.recordAction(this.editorOutcome);
++        })
+       Row() {
+         Column() {
+           Text('Unsaved changes component')
+@@ -2523,7 +2536,13 @@ struct Index {
+             .padding({ left: 16, right: 24, top: 14, bottom: 18 })
+             .accessibilityText(primary)
+             .accessibilityDescription(primary)
+-            .onClick(() => this.setActionState('main_default', primary))
++            .onClick(() => {
++              if (this.stateId === 'archive_extract_dialog' && primary === 'EXTRACT') {
++                this.confirmArchiveExtraction();
++              } else {
++                this.setActionState('main_default', primary);
++              }
++            })
+         }
+         .width('100%')
+       }
+@@ -2605,9 +2624,9 @@ struct Index {
+             .padding({ left: 20, right: 20, top: 14, bottom: 18 })
+             .accessibilityText('NO')
+             .accessibilityDescription('NO')
+-            .onClick(() => {
+-              this.recordAction('NO exits without save');
+-            })
++            .onClick(() => {
++              this.recordAction('NO exits without save');
++            })
+           Blank().layoutWeight(1)
+           Text('YES')
+             .fontSize(14)
+@@ -2616,9 +2635,9 @@ struct Index {
+             .padding({ left: 20, right: 24, top: 14, bottom: 18 })
+             .accessibilityText('YES')
+             .accessibilityDescription('YES')
+-            .onClick(() => {
+-              this.recordAction('YES saves then exits');
+-            })
++            .onClick(() => {
++              this.recordAction('YES saves then exits');
++            })
+         }
+         .width('100%')
+       }

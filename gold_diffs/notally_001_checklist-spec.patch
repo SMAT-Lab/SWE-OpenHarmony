@@ -1,0 +1,198 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 8e99260..88978ce 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -782,7 +782,7 @@ struct Index {
+         .height(48)
+         .justifyContent(FlexAlign.Center)
+         .key('editor_back_save')
+-        .onClick(() => this.closeEditorShell())
++        .onClick(() => this.saveEditor())
+         Blank().layoutWeight(1)
+         Row() {
+           Image($r('app.media.pin'))
+@@ -1004,6 +1004,7 @@ struct Index {
+         .fillColor('#777777')
+         .margin({ left: 8, right: 14 })
+         .key(keyName + '_drag_handle')
++        .onTouch((event: TouchEvent) => this.handleChecklistDragTouch(index, event))
+         .gesture(
+           PanGesture({ direction: PanDirection.Vertical })
+             .onActionStart(() => this.beginChecklistDrag(index))
+@@ -1433,6 +1434,7 @@ struct Index {
+           'Archived sample body alpha',
+           'archived')
+       ]
++      this.restorePersistedChecklist()
+     }
+     if (this.labels.length === 0) {
+       this.labels = ['Work']
+@@ -1484,6 +1486,24 @@ struct Index {
+     return { text: text, checked: checked }
+   }
+ 
++  private persistChecklist(note: NoteCard) {
++    this.checklistStore = JSON.stringify(note)
++    AppStorage.setOrCreate('notally_checklist_store', this.checklistStore)
++    AppStorage.set('notally_checklist_store', this.checklistStore)
++  }
++
++  private restorePersistedChecklist() {
++    if (this.checklistStore.length === 0) {
++      return
++    }
++    try {
++      const note = JSON.parse(this.checklistStore) as NoteCard
++      this.upsertNote(this.cloneNoteWith(note, note.folder, note.color, note.pinned, note.labels))
++    } catch (error) {
++      this.checklistStore = ''
++    }
++  }
++
+   private setState(state: string) {
+     if (!this.fixtureReady) {
+       return
+@@ -1892,7 +1912,21 @@ struct Index {
+     this.setState(note.list ? 'page_0017_make_list_new' : 'page_0015_take_note_filled')
+   }
+ 
++  private commitChecklistItemEdit() {
++    if (this.editingChecklistIndex < 0 || this.editingChecklistIndex >= this.editorItems.length) {
++      return
++    }
++    const next: ChecklistItem[] = []
++    this.editorItems.forEach((item: ChecklistItem, index: number) => {
++      next.push(index === this.editingChecklistIndex ? this.makeItem(this.editingChecklistDraft, item.checked) : this.makeItem(item.text, item.checked))
++    })
++    this.editorItems = next
++    this.editingChecklistIndex = -1
++    this.editingChecklistDraft = ''
++  }
++
+   private saveEditor() {
++    this.commitChecklistItemEdit()
+     const title = this.editorTitleDraft.length > 0 ? this.editorTitleDraft : (this.isListEditor() ? 'Groceries' : 'Alpha')
+     if (this.isListEditor()) {
+       if (this.editorItemDraft.length > 0) {
+@@ -1900,7 +1934,9 @@ struct Index {
+         this.editorItemDraft = ''
+       }
+       const items = this.editorItems.length > 0 ? this.copyItems(this.editorItems) : [this.makeItem('milk', false)]
+-      this.upsertNote(this.makeListNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'groceries', title, items, 'notes'))
++      const saved = this.makeListNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'checklist_' + title, title, items, 'notes')
++      this.upsertNote(saved)
++      this.persistChecklist(saved)
+       this.setState('page_0021_notes_after_list_save')
+     } else {
+       this.upsertNote(this.makeTextNote(this.editingNoteId.length > 0 ? this.editingNoteId : 'alpha', title, this.editorBodyDraft, 'notes'))
+@@ -1918,7 +1954,12 @@ struct Index {
+   }
+ 
+   private handleEditorItemSubmit() {
+-    // Public shell keeps keyboard submission interactive without implementing append behavior.
++    if (this.editorItemDraft.length === 0) {
++      return
++    }
++    this.editorItems = this.editorItems.concat([this.makeItem(this.editorItemDraft, false)])
++    this.editorItemDraft = ''
++    this.setState('page_0018_make_list_after_add_item')
+   }
+ 
+   private toggleEditorDraftItem() {
+@@ -1932,26 +1973,55 @@ struct Index {
+     this.setState('page_0020_make_list_item_checked')
+   }
+ 
++  private handleChecklistDragTouch(index: number, event: TouchEvent) {
++    if (event.type === TouchType.Down) {
++      this.beginChecklistDrag(index)
++    } else if (event.type === TouchType.Move) {
++      this.updateChecklistDrag()
++    } else if (event.type === TouchType.Up) {
++      this.endChecklistDrag()
++    }
++  }
++
+   private beginChecklistDrag(index: number) {
+     this.checklistDragStartIndex = index
+   }
+ 
+   private updateChecklistDrag() {
+-    // Grounded PanGesture remains mechanically reachable; Base deliberately
+-    // does not mutate checklist order.
++    if (this.checklistDragStartIndex < 0 || this.editorItems.length < 2) {
++      return
++    }
++    const target = this.checklistDragStartIndex === 0 ? 1 : 0
++    this.moveSavedEditorItem(this.checklistDragStartIndex, target)
++    this.checklistDragStartIndex = -1
+   }
+ 
+   private endChecklistDrag() {
++    if (this.checklistDragStartIndex >= 0 && this.editorItems.length >= 2) {
++      const target = this.checklistDragStartIndex === 0 ? 1 : 0
++      this.moveSavedEditorItem(this.checklistDragStartIndex, target)
++    }
+     this.checklistDragStartIndex = -1
+   }
+ 
+   private moveSavedEditorItem(fromIndex: number, toIndex: number) {
+-    // Public shell intentionally leaves order mutation to the implementation.
++    if (fromIndex < 0 || toIndex < 0 || fromIndex >= this.editorItems.length || toIndex >= this.editorItems.length) {
++      return
++    }
++    const moved = this.editorItems[fromIndex]
++    const remaining = this.editorItems.slice(0, fromIndex).concat(this.editorItems.slice(fromIndex + 1))
++    this.editorItems = remaining.slice(0, toIndex).concat([moved]).concat(remaining.slice(toIndex))
+   }
+ 
+   private toggleSavedEditorItem(index: number) {
+-    // The public shell exposes the control; the benchmark implementation owns
+-    // the checked-state mutation and persistence.
++    if (index < 0 || index >= this.editorItems.length) {
++      return
++    }
++    const next: ChecklistItem[] = []
++    this.editorItems.forEach((item: ChecklistItem, itemIndex: number) => {
++      next.push(this.makeItem(item.text, itemIndex === index ? !item.checked : item.checked))
++    })
++    this.editorItems = next
+   }
+ 
+   private beginSavedEditorItemEdit(index: number) {
+@@ -1963,7 +2033,12 @@ struct Index {
+   }
+ 
+   private deleteSavedEditorItem(index: number) {
+-    // Public action only; the benchmark implementation owns model deletion.
++    if (index < 0 || index >= this.editorItems.length) {
++      return
++    }
++    this.editorItems = this.editorItems.slice(0, index).concat(this.editorItems.slice(index + 1))
++    this.editingChecklistIndex = -1
++    this.editingChecklistDraft = ''
+   }
+ 
+   private closeEditorShell() {
+@@ -2185,7 +2260,20 @@ struct Index {
+   }
+ 
+   private upsertNote(next: NoteCard) {
+-    return
++    let replaced = false
++    const updated: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      if (note.id === next.id) {
++        updated.push(next)
++        replaced = true
++      } else {
++        updated.push(note)
++      }
++    })
++    if (!replaced) {
++      updated.push(next)
++    }
++    this.notes = updated
+   }
+ 
+   private moveNote(id: string, folder: string) {

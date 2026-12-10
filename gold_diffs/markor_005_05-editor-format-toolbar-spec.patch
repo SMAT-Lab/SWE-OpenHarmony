@@ -1,0 +1,191 @@
+diff --git a/entry/src/main/ets/pages/EditorPage.ets b/entry/src/main/ets/pages/EditorPage.ets
+index 791428e..b8f8897 100644
+--- a/entry/src/main/ets/pages/EditorPage.ets
++++ b/entry/src/main/ets/pages/EditorPage.ets
+@@ -33,6 +33,10 @@ struct EditorPage {
+   @State private lineNumbers: boolean = false;
+   @State private highlighting: boolean = true;
+   @State private autoFormat: boolean = true;
++  @State private selectionStart: number = 0;
++  @State private selectionEnd: number = 0;
++  private preserveSelection: boolean = false;
++  private editorController: TextAreaController = new TextAreaController();
+ 
+   private mdActions: Array<[string, Resource, string]> = [
+     ['action_unordered_list', $r('app.media.ic_format_list_bulleted_black_24dp'), 'Unordered list'],
+@@ -100,6 +104,138 @@ struct EditorPage {
+     return 'format_option_other';
+   }
+ 
++  private lineIndex(): number {
++    let index: number = 0;
++    const cursor: number = Math.max(0, Math.min(this.selectionStart, this.body.length));
++    for (let i: number = 0; i < cursor; i++) {
++      if (this.body.charAt(i) === '\n') {
++        index++;
++      }
++    }
++    return index;
++  }
++
++  private lineStart(lines: string[], index: number): number {
++    let start: number = 0;
++    for (let i: number = 0; i < index; i++) {
++      start += lines[i].length + 1;
++    }
++    return start;
++  }
++
++  private commitLines(lines: string[], index: number): void {
++    const next: string = lines.join('\n');
++    const safeIndex: number = Math.max(0, Math.min(index, lines.length - 1));
++    const start: number = this.lineStart(lines, safeIndex);
++    this.body = next;
++    AppStorage.set<string>(SK.EDITOR_TEXT, next);
++    this.selectionStart = start;
++    this.selectionEnd = start;
++    this.preserveSelection = true;
++    this.editorController.setTextSelection(start, start);
++  }
++
++  private toggleBold(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    const line: string = lines[index];
++    lines[index] = line.startsWith('**') && line.endsWith('**') && line.length >= 4 ?
++      line.substring(2, line.length - 2) : `**${line}**`;
++    this.commitLines(lines, index);
++  }
++
++  private toggleCheckbox(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    if (lines[index].startsWith('- [ ] ')) {
++      lines[index] = '- [x] ' + lines[index].substring(6);
++    } else if (lines[index].startsWith('- [x] ') || lines[index].startsWith('- [X] ')) {
++      lines[index] = '- [ ] ' + lines[index].substring(6);
++    } else {
++      lines[index] = '- [ ] ' + lines[index];
++    }
++    this.commitLines(lines, index);
++  }
++
++  private toggleHeading(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    lines[index] = lines[index].startsWith('# ') ? lines[index].substring(2) : '# ' + lines[index];
++    this.commitLines(lines, index);
++  }
++
++  private orderedList(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    lines[index] = '1. ' + lines[index];
++    this.commitLines(lines, index);
++  }
++
++  private renumberOrdered(lines: string[]): void {
++    let count: number = 0;
++    for (let i: number = 0; i < lines.length; i++) {
++      const match: RegExpMatchArray | null = lines[i].match(/^(\s*)(\d+)\.\s(.*)$/);
++      if (match === null || match[1].length > 0) {
++        continue;
++      }
++      count++;
++      lines[i] = `${count}. ${match[3]}`;
++    }
++  }
++
++  private indent(increase: boolean): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    if (increase) {
++      lines[index] = '  ' + lines[index];
++    } else if (lines[index].startsWith('  ')) {
++      lines[index] = lines[index].substring(2);
++    } else if (lines[index].startsWith(' ') || lines[index].startsWith('\t')) {
++      lines[index] = lines[index].substring(1);
++    }
++    this.renumberOrdered(lines);
++    this.commitLines(lines, index);
++  }
++
++  private deleteLine(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    lines.splice(index, 1);
++    const remaining: string[] = lines.length > 0 ? lines : [''];
++    this.commitLines(remaining, Math.min(index, remaining.length - 1));
++  }
++
++  private duplicateLine(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    lines.splice(index + 1, 0, lines[index]);
++    this.commitLines(lines, index + 1);
++  }
++
++  private moveLineUp(): void {
++    const lines: string[] = this.body.split('\n');
++    const index: number = Math.min(this.lineIndex(), lines.length - 1);
++    if (index > 0) {
++      const current: string = lines[index];
++      lines[index] = lines[index - 1];
++      lines[index - 1] = current;
++      this.commitLines(lines, index - 1);
++    }
++  }
++
++  private textAction(key: string): void {
++    if (key === 'action_bold') this.toggleBold();
++    else if (key === 'action_checkbox') this.toggleCheckbox();
++    else if (key === 'action_h1') this.toggleHeading();
++    else if (key === 'action_ordered_list') this.orderedList();
++    else if (key === 'action_indent') this.indent(true);
++    else if (key === 'action_deindent') this.indent(false);
++    else if (key === 'action_delete_lines') this.deleteLine();
++    else if (key === 'action_duplicate') this.duplicateLine();
++    else if (key === 'action_move_up') this.moveLineUp();
++    else this.openTodoAction(key);
++  }
++
+   private toolbarClick(key: string): void {
+     if (key === 'action_preview') {
+       this.previewMode = !this.previewMode;
+@@ -295,12 +431,25 @@ struct EditorPage {
+         }.layoutWeight(1).backgroundColor('#FFFFFF').alignItems(HorizontalAlign.Start)
+          .key('editor_preview_surface')
+       } else {
+-        TextArea({ text: this.body })
++        TextArea({ text: this.body, controller: this.editorController })
+           .width('100%').layoutWeight(1)
+           .fontSize(15)
+           .fontFamily('monospace')
+           .id('document__fragment__edit__highlighting_editor')
+-          .onChange((v: string) => { AppStorage.set<string>(SK.EDITOR_TEXT, v); })
++          .onTextSelectionChange((start: number, end: number) => {
++            if (this.preserveSelection && start === this.body.length && end === this.body.length) {
++              this.preserveSelection = false;
++              this.editorController.setTextSelection(this.selectionStart, this.selectionEnd);
++              return;
++            }
++            this.preserveSelection = false;
++            this.selectionStart = start;
++            this.selectionEnd = end;
++          })
++          .onChange((v: string) => {
++            this.body = v;
++            AppStorage.set<string>(SK.EDITOR_TEXT, v);
++          })
+       }
+ 
+       if (this.todoDialog.length > 0) {
+@@ -316,7 +465,7 @@ struct EditorPage {
+                 .accessibilityText(a[2]).accessibilityDescription(a[2])
+             }.height(56).justifyContent(FlexAlign.Center).padding({ left: 12, right: 12 })
+               .id(a[0]).key(a[0])
+-              .onClick(() => { this.openTodoAction(a[0]); })
++              .onClick(() => { this.textAction(a[0]); })
+           }, (a: [string, Resource, string]) => a[0])
+         }.height(56).alignItems(VerticalAlign.Center)
+       }.scrollable(ScrollDirection.Horizontal)

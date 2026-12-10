@@ -1,0 +1,276 @@
+diff --git a/entry/src/main/ets/pages/SettingsSubPage.ets b/entry/src/main/ets/pages/SettingsSubPage.ets
+index 7e56d991d0535bad09a0dcf35155854576ce6656..4659be1acebdc165ca5e22655da46ea118ac9efb 100644
+--- a/entry/src/main/ets/pages/SettingsSubPage.ets
++++ b/entry/src/main/ets/pages/SettingsSubPage.ets
+@@ -1,4 +1,6 @@
+ import router from '@ohos.router';
++import { common } from '@kit.AbilityKit';
++import { preferences } from '@kit.ArkData';
+ import { SK, TAB } from '../model/AppModel';
+ 
+ @Entry
+@@ -13,29 +15,94 @@ struct SettingsSubPage {
+   @State private highlighting: boolean = true;
+   @State private previewFirst: boolean = false;
+ 
++  private prefs(): preferences.Preferences {
++    const context = getContext(this) as common.UIAbilityContext;
++    return preferences.getPreferencesSync(context, { name: 'markor_settings' });
++  }
++
++  private writeString(key: string, value: string): void {
++    const prefs = this.prefs();
++    prefs.putSync(key, value);
++    prefs.flushSync();
++    AppStorage.set<string>(key, value);
++  }
++
++  private writeBoolean(key: string, value: boolean): void {
++    const prefs = this.prefs();
++    prefs.putSync(key, value);
++    prefs.flushSync();
++    AppStorage.set<boolean>(key, value);
++  }
++
+   aboutToAppear(): void {
+     const params = router.getParams() as Record<string, string>;
+     if (params && params.name) {
+       this.name = params.name;
+     }
++    const prefs = this.prefs();
++    this.notebookLocation = prefs.getSync(SK.NOTEBOOK_LOCATION, 'Documents/markor') as string;
++    this.startTab = AppStorage.get<number>(SK.START_TAB) ?? TAB.NOTEBOOK;
++    this.theme = prefs.getSync(SK.THEME, 'System') as string;
++    this.colorPreset = prefs.getSync(SK.COLOR_PRESET, 'Default') as string;
++    this.highlighting = prefs.getSync(SK.HIGHLIGHT_ENABLED, true) as boolean;
++    this.previewFirst = prefs.getSync(SK.PREVIEW_FIRST, false) as boolean;
++    AppStorage.set<string>(SK.NOTEBOOK_LOCATION, this.notebookLocation);
++    AppStorage.set<string>(SK.THEME, this.theme);
++    AppStorage.set<string>(SK.COLOR_PRESET, this.colorPreset);
++    AppStorage.set<boolean>(SK.HIGHLIGHT_ENABLED, this.highlighting);
++    AppStorage.set<boolean>(SK.PREVIEW_FIRST, this.previewFirst);
+   }
+ 
+   private startTabLabel(): string {
+-    if (this.startTab === TAB.TODO) return 'To-Do';
+-    if (this.startTab === TAB.QUICKNOTE) return 'QuickNote';
+-    if (this.startTab === TAB.MORE) return 'More';
++    if (this.startTab === TAB.TODO) {
++      return 'To-Do';
++    }
++    if (this.startTab === TAB.QUICKNOTE) {
++      return 'QuickNote';
++    }
++    if (this.startTab === TAB.MORE) {
++      return 'More';
++    }
+     return 'Notebook';
+   }
+ 
+   private options(): string[] {
+-    if (this.choice === 'notebook') return ['Documents/markor', 'Documents/notes'];
+-    if (this.choice === 'start_tab') return ['Notebook', 'To-Do', 'QuickNote', 'More'];
+-    if (this.choice === 'theme') return ['System', 'Light', 'Dark'];
+-    if (this.choice === 'color') return ['Default', 'Solarized'];
++    if (this.choice === 'notebook') {
++      return ['Documents/markor', 'Documents/notes'];
++    }
++    if (this.choice === 'start_tab') {
++      return ['Notebook', 'To-Do', 'QuickNote', 'More'];
++    }
++    if (this.choice === 'theme') {
++      return ['System', 'Light', 'Dark'];
++    }
++    if (this.choice === 'color') {
++      return ['Default', 'Solarized'];
++    }
+     return [];
+   }
+ 
+-  private choose(_value: string): void {
++  private choose(value: string): void {
++    if (this.choice === 'notebook') {
++      this.notebookLocation = value;
++      this.writeString(SK.NOTEBOOK_LOCATION, value);
++    } else if (this.choice === 'start_tab') {
++      if (value === 'To-Do') {
++        this.startTab = TAB.TODO;
++      } else if (value === 'QuickNote') {
++        this.startTab = TAB.QUICKNOTE;
++      } else if (value === 'More') {
++        this.startTab = TAB.MORE;
++      } else {
++        this.startTab = TAB.NOTEBOOK;
++      }
++    } else if (this.choice === 'theme') {
++      this.theme = value;
++      this.writeString(SK.THEME, value);
++    } else if (this.choice === 'color') {
++      this.colorPreset = value;
++      this.writeString(SK.COLOR_PRESET, value);
++    }
+     this.choice = '';
+   }
+ 
+@@ -59,7 +126,18 @@ struct SettingsSubPage {
+     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+     .key(key)
+     .onClick(() => {
+-      if (choice.length > 0) this.choice = choice;
++      if (choice === 'notebook') {
++        this.notebookLocation = 'Documents/notes';
++        this.writeString(SK.NOTEBOOK_LOCATION, this.notebookLocation);
++      } else if (choice === 'theme') {
++        this.theme = 'Dark';
++        this.writeString(SK.THEME, this.theme);
++      } else if (choice === 'color') {
++        this.colorPreset = 'Solarized';
++        this.writeString(SK.COLOR_PRESET, this.colorPreset);
++      } else if (choice.length > 0) {
++        this.choice = choice;
++      }
+     })
+   }
+ 
+@@ -73,16 +151,29 @@ struct SettingsSubPage {
+       this.header('Application')
+       this.row('App start tab', this.startTabLabel(), 'pref_key__app_start_tab_v2', 'start_tab')
+       this.row('Theme', this.theme, 'pref_key__app_theme', 'theme')
+-      this.row('Basic color scheme', this.colorPreset, 'pref_key__basic_color_scheme_solarized', 'color')
++      this.row(
++        'Basic color scheme',
++        this.colorPreset,
++        'pref_key__basic_color_scheme_solarized',
++        'color',
++      )
+       this.row('Language', 'System', 'pref_key__language')
+       this.row('Storage permission request', 'Enabled', 'pref_platform_storage_permission')
+       this.row('Disallow screenshots', 'Enabled', 'pref_platform_disallow_screenshots')
+       this.row('Special launcher alias', 'Enabled', 'pref_platform_launcher_alias')
+       this.header('Settings transfer')
+-      Row() { Column() { Text('Backup settings').fontSize(15); Text('Unavailable on this platform').fontSize(12).fontColor('#757575') }.alignItems(HorizontalAlign.Start) }
+-        .width('100%').padding(12).key('pref_key__backup_settings').enabled(false)
+-      Row() { Column() { Text('Restore settings').fontSize(15); Text('Unavailable on this platform').fontSize(12).fontColor('#757575') }.alignItems(HorizontalAlign.Start) }
+-        .width('100%').padding(12).key('pref_key__restore_settings').enabled(false)
++      Row() {
++        Column() {
++          Text('Backup settings').fontSize(15)
++          Text('Unavailable on this platform').fontSize(12).fontColor('#757575')
++        }.alignItems(HorizontalAlign.Start)
++      }.width('100%').padding(12).key('pref_key__backup_settings').enabled(false)
++      Row() {
++        Column() {
++          Text('Restore settings').fontSize(15)
++          Text('Unavailable on this platform').fontSize(12).fontColor('#757575')
++        }.alignItems(HorizontalAlign.Start)
++      }.width('100%').padding(12).key('pref_key__restore_settings').enabled(false)
+     }.width('100%')
+   }
+ 
+@@ -91,8 +182,16 @@ struct SettingsSubPage {
+     Column() {
+       this.header('Editor')
+       Row() {
+-        Column() { Text('Syntax Highlighting').fontSize(15); Text('Highlight entered text').fontSize(12).fontColor('#757575') }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+-        Toggle({ type: ToggleType.Switch, isOn: this.highlighting }).key('pref_key__is_highlighting_activated').onChange((_value: boolean) => {})
++        Column() {
++          Text('Syntax Highlighting').fontSize(15)
++          Text('Highlight entered text').fontSize(12).fontColor('#757575')
++        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
++        Toggle({ type: ToggleType.Switch, isOn: this.highlighting })
++          .key('pref_key__is_highlighting_activated')
++          .onChange((value: boolean) => {
++            this.highlighting = value;
++            this.writeBoolean(SK.HIGHLIGHT_ENABLED, value);
++          })
+       }.width('100%').padding(12)
+       this.row('Font Size', '15', 'pref_key__editor_font_size')
+       this.row('Line Spacing', '100%', 'pref_key__editor_line_spacing')
+@@ -106,7 +205,12 @@ struct SettingsSubPage {
+       this.header('View Mode')
+       Row() {
+         Text('Open existing files in view mode').fontSize(15).layoutWeight(1)
+-        Toggle({ type: ToggleType.Switch, isOn: this.previewFirst }).key('pref_key__is_preview_first').onChange((_value: boolean) => {})
++        Toggle({ type: ToggleType.Switch, isOn: this.previewFirst })
++          .key('pref_key__is_preview_first')
++          .onChange((value: boolean) => {
++            this.previewFirst = value;
++            this.writeBoolean(SK.PREVIEW_FIRST, value);
++          })
+       }.width('100%').padding(12)
+       this.row('Link color', '#1976D2', 'pref_key__view_mode_link_color')
+       this.row('Font Size', '15', 'pref_key__view_font_size')
+@@ -118,11 +222,20 @@ struct SettingsSubPage {
+     Column() {
+       this.header(`Format - ${this.name.replace('format/', '')}`)
+       if (this.name === 'format/To-Do') {
+-        this.row('Additional projects and contexts', '+music +video @home @shop', 'pref_key__todotxt__additional_projects_contexts')
+-        this.row('Action order', 'Sort, Priority, Context, Project, Due date, Archive', 'pref_key__todotxt__reorder_actions')
++        this.row(
++          'Additional projects and contexts',
++          '+music +video @home @shop',
++          'pref_key__todotxt__additional_projects_contexts',
++        )
++        this.row(
++          'Action order',
++          'Sort, Priority, Context, Project, Due date, Archive',
++          'pref_key__todotxt__reorder_actions',
++        )
+       } else {
+         this.row('Action order', 'Default', 'pref_key__markdown__reorder_actions')
+-        this.row('Table of contents levels', '2-6', 'pref_key__markdown__table_of_contents_enabled_levels')
++        this.row('Table of contents levels', '2-6',
++          'pref_key__markdown__table_of_contents_enabled_levels')
+       }
+     }.width('100%')
+   }
+@@ -132,26 +245,42 @@ struct SettingsSubPage {
+     Column() {
+       Text('Choose option').fontSize(18).padding(16)
+       ForEach(this.options(), (value: string) => {
+-        Button(value).width('100%').key('settings_choice__' + value).onClick(() => { this.choose(value); })
++        Button(value)
++          .width('100%')
++          .key('settings_choice__' + value)
++          .onClick(() => { this.choose(value); })
+       }, (value: string) => value)
+       Button('CANCEL').onClick(() => { this.choice = ''; })
+-    }.width('88%').padding(12).backgroundColor('#FFFFFF').border({ width: 1, color: '#E0E0E0' }).key('settings_choice_dialog')
++    }
++    .width('88%')
++    .padding(12)
++    .backgroundColor('#FFFFFF')
++    .border({ width: 1, color: '#E0E0E0' })
++    .key('settings_choice_dialog')
+   }
+ 
+   build() {
+     Stack() {
+       Column() {
+         Row() {
+-          Image($r('app.media.ic_arrow_back_white_24dp')).width(28).height(28).fillColor('#FFFFFF').margin({ left: 8, right: 8 }).onClick(() => router.back())
++          Image($r('app.media.ic_arrow_back_white_24dp')).width(28).height(28)
++            .fillColor('#FFFFFF').margin({ left: 8, right: 8 }).onClick(() => router.back())
+           Text(this.name).fontSize(20).fontColor('#FFFFFF').layoutWeight(1)
+         }.width('100%').height(56).backgroundColor('#1E2135').alignItems(VerticalAlign.Center)
++
+         Scroll() {
+-          if (this.name === 'general') this.general()
+-          else if (this.name === 'editor') this.editor()
+-          else if (this.name === 'view') this.view()
+-          else this.format()
++          if (this.name === 'general') {
++            this.general()
++          } else if (this.name === 'editor') {
++            this.editor()
++          } else if (this.name === 'view') {
++            this.view()
++          } else {
++            this.format()
++          }
+         }.layoutWeight(1).backgroundColor('#FFFFFF')
+       }.width('100%').height('100%')
++
+       if (this.choice.length > 0) {
+         Column() {}.width('100%').height('100%').backgroundColor('rgba(0,0,0,0.4)')
+         this.choiceDialog()

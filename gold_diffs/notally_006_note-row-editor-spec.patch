@@ -1,0 +1,280 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 65c693e..8e501e7 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -16,13 +16,20 @@ interface ChecklistItem {
+   checked: boolean
+ }
+ 
++interface NoteActionStore {
++  notes: NoteCard[]
++  nextCopyId: number
++}
++
+ PersistentStorage.persistProp('notally_checklist_store', '')
++PersistentStorage.persistProp('notally_note_action_store', '')
+ 
+ @Entry
+ @Component
+ struct Index {
+   @StorageLink('ui_state') phaseState: string = 'page_0000_notes_initial'
+   @StorageLink('notally_checklist_store') checklistStore: string = ''
++  @StorageLink('notally_note_action_store') noteActionStore: string = ''
+   @State maxTitleLines: number = 1
+   @State maxListItems: number = 4
+   @State maxNoteLines: number = 8
+@@ -34,6 +41,8 @@ struct Index {
+   @State labels: string[] = []
+   @State selectedNoteId: string = ''
+   @State selectedNoteIds: string[] = []
++  @State colorTargetIds: string[] = []
++  @State colorOverrides: string[] = []
+   @State editingNoteId: string = ''
+   @State editorKind: string = 'text'
+   @State editorTitleDraft: string = ''
+@@ -51,10 +60,12 @@ struct Index {
+   @State labelDialogOrigin: string = ''
+   @State fixtureReady: boolean = false
+   @State checklistDragStartIndex: number = -1
++  @State nextCopyId: number = 1
+ 
+   private menuRows: string[] = ['Labels', 'Export', 'Change color', 'Make a copy', 'Delete', 'Archive']
+ 
+   aboutToAppear() {
++    this.restoreNoteActions()
+     this.applySeedMode()
+     this.fixtureReady = true
+   }
+@@ -309,7 +320,7 @@ struct Index {
+       if (this.noteCards().length > 0) {
+         ForEach(this.noteCards(), (note: NoteCard) => {
+           this.NoteCardView(note)
+-        }, (note: NoteCard) => note.title + note.time)
++        }, (note: NoteCard) => note.id)
+       } else {
+         this.EmptyStateImage(this.emptyMedia())
+       }
+@@ -1310,9 +1321,9 @@ struct Index {
+           .width('100%')
+           .margin({ bottom: 18 })
+         Row({ space: 18 }) {
+-          this.ColorSwatch('Yellow', '#FFF59D', 'color_swatch_yellow')
+-          this.ColorSwatch('Blue', '#90CAF9', 'color_swatch_blue')
+-          this.ColorSwatch('White', '#FFFFFF', 'color_swatch_default')
++          this.ColorSwatch('Yellow', '#FFF59D', 'color_swatch_yellow', 'yellow')
++          this.ColorSwatch('Blue', '#90CAF9', 'color_swatch_blue', 'blue')
++          this.ColorSwatch('White', '#FFFFFF', 'color_swatch_default', 'default')
+         }
+         .width('100%')
+         .justifyContent(FlexAlign.Center)
+@@ -1346,7 +1357,7 @@ struct Index {
+   }
+ 
+   @Builder
+-  ColorSwatch(title: string, color: string, keyName: string) {
++  ColorSwatch(title: string, color: string, keyName: string, colorToken: string) {
+     Button({ type: ButtonType.Normal, stateEffect: false }) {
+       Column({ space: 6 }) {
+         Row()
+@@ -1364,7 +1375,7 @@ struct Index {
+     .padding(0)
+     .backgroundColor(Color.Transparent)
+     .key(keyName)
+-    .onClick(() => this.reachColorSwatch())
++    .onClick(() => this.reachColorSwatch(color, colorToken))
+   }
+ 
+   @Builder
+@@ -1534,7 +1545,12 @@ struct Index {
+         rows = rows.concat([note])
+       }
+     })
+-    return rows
++    return rows.slice().sort((left: NoteCard, right: NoteCard) => {
++      if (left.pinned === right.pinned) {
++        return 0
++      }
++      return left.pinned ? -1 : 1
++    })
+   }
+ 
+   private titleSliderValue(): number {
+@@ -1598,6 +1614,10 @@ struct Index {
+   }
+ 
+   private noteColorKey(note: NoteCard): string {
++    const override = this.colorOverrideToken(note.id)
++    if (override.length > 0) {
++      return this.noteKey(note) + '_color_' + override
++    }
+     let token = 'custom'
+     if (note.color === '#FFFFFF') {
+       token = 'default'
+@@ -1609,6 +1629,16 @@ struct Index {
+     return this.noteKey(note) + '_color_' + token
+   }
+ 
++  private colorOverrideToken(id: string): string {
++    for (let i = 0; i < this.colorOverrides.length; i++) {
++      const separator = this.colorOverrides[i].indexOf(':')
++      if (separator > 0 && this.colorOverrides[i].substring(0, separator) === id) {
++        return this.colorOverrides[i].substring(separator + 1)
++      }
++    }
++    return ''
++  }
++
+   private scopeKey(title: string): string {
+     if (title === 'Deleted') {
+       return 'search_scope_deleted'
+@@ -2037,6 +2067,9 @@ struct Index {
+       this.selectedNoteIds = []
+       this.setState('page_0036_notes_after_action_back')
+     } else if (item === 'Change color') {
++      this.colorTargetIds = this.selectedNoteIds.length > 0
++        ? this.selectedNoteIds.slice()
++        : [id]
+       this.activeDialog = 'color'
+       this.setState('page_0035_action_mode_one_selected')
+     } else if (item === 'Labels') {
+@@ -2056,19 +2089,41 @@ struct Index {
+     this.setState('page_0035_action_mode_one_selected')
+   }
+ 
+-  private reachColorSwatch() {
+-    // The Base shell owns a real semantic hit target but intentionally publishes
+-    // no scored color mutation or dialog transition.
+-    return
++  private reachColorSwatch(color: string, colorToken: string) {
++    if (colorToken === 'yellow') {
++      this.applySelectedColor('#FFF59D', colorToken)
++    } else if (colorToken === 'blue') {
++      this.applySelectedColor('#90CAF9', colorToken)
++    } else {
++      this.applySelectedColor('#FFFFFF', colorToken)
++    }
+   }
+ 
+-  private applySelectedColor(color: string) {
+-    const ids = this.selectedNoteIds.length > 0 ? this.selectedNoteIds : [this.selectedNoteId.length > 0 ? this.selectedNoteId : this.firstVisibleNoteId()]
++  private applySelectedColor(color: string, colorToken: string) {
++    const ids = this.colorTargetIds.length > 0
++      ? this.colorTargetIds
++      : (this.selectedNoteIds.length > 0
++        ? this.selectedNoteIds
++        : [this.selectedNoteId.length > 0 ? this.selectedNoteId : this.firstVisibleNoteId()])
++    let rows: NoteCard[] = []
++    this.notes.forEach((note: NoteCard) => {
++      rows = rows.concat([
++        ids.indexOf(note.id) >= 0
++          ? this.cloneNoteWith(note, note.folder, color, note.pinned, note.labels)
++          : note
++      ])
++    })
++    this.notes = rows
++    let overrides: string[] = []
+     ids.forEach((id: string) => {
+-      this.setNoteColor(id, color)
++      overrides = overrides.concat([id + ':' + colorToken])
+     })
++    this.colorOverrides = overrides
++    this.persistNoteActions()
++    this.selectedNoteId = ''
++    this.selectedNoteIds = []
++    this.colorTargetIds = []
+     this.activeDialog = ''
+-    this.setState('page_0035_action_mode_one_selected')
+   }
+ 
+   private deleteAllDeleted() {
+@@ -2194,24 +2249,85 @@ struct Index {
+     return undefined
+   }
+ 
++  private persistNoteActions() {
++    const store: NoteActionStore = {
++      notes: this.notes.slice(),
++      nextCopyId: this.nextCopyId
++    }
++    this.noteActionStore = JSON.stringify(store)
++    AppStorage.setOrCreate('notally_note_action_store', this.noteActionStore)
++    AppStorage.set('notally_note_action_store', this.noteActionStore)
++  }
++
++  private restoreNoteActions() {
++    if (this.noteActionStore.length === 0) {
++      return
++    }
++    try {
++      const store = JSON.parse(this.noteActionStore) as NoteActionStore
++      this.notes = store.notes
++      this.nextCopyId = store.nextCopyId
++    } catch (error) {
++      this.noteActionStore = ''
++    }
++  }
++
+   private upsertNote(next: NoteCard) {
+-    return
++    let rows: NoteCard[] = []
++    let replaced = false
++    this.notes.forEach((note: NoteCard) => {
++      if (note.id === next.id) {
++        rows = rows.concat([next])
++        replaced = true
++      } else {
++        rows = rows.concat([note])
++      }
++    })
++    this.notes = replaced ? rows : rows.concat([next])
++    this.persistNoteActions()
+   }
+ 
+   private moveNote(id: string, folder: string) {
+-    return
++    const note = this.findNote(id)
++    if (note) {
++      this.upsertNote(this.cloneNoteWith(note, folder, note.color, note.pinned, note.labels))
++    }
+   }
+ 
+   private copyNote(id: string) {
+-    return
++    const note = this.findNote(id)
++    if (!note) {
++      return
++    }
++    const copy: NoteCard = {
++      id: id + '_copy_' + this.nextCopyId.toString(),
++      title: note.title,
++      time: 'moments ago',
++      body: note.body,
++      color: note.color,
++      list: note.list,
++      folder: note.folder,
++      pinned: note.pinned,
++      labels: note.labels.slice(),
++      items: this.copyItems(note.items)
++    }
++    this.nextCopyId += 1
++    this.notes = this.notes.concat([copy])
++    this.persistNoteActions()
+   }
+ 
+   private setNoteColor(id: string, color: string) {
+-    return
++    const note = this.findNote(id)
++    if (note) {
++      this.upsertNote(this.cloneNoteWith(note, note.folder, color, note.pinned, note.labels))
++    }
+   }
+ 
+   private toggleNotePinned(id: string) {
+-    return
++    const note = this.findNote(id)
++    if (note) {
++      this.upsertNote(this.cloneNoteWith(note, note.folder, note.color, !note.pinned, note.labels))
++    }
+   }
+ 
+   private assignSelectedLabel(id: string) {

@@ -1,0 +1,193 @@
+{
+  "$comment": [
+    "Declarative environment requirements for `ht init`.",
+    "`ht init` reads this file to (1) detect external tools and (2) report which",
+    "skills/agents are BLOCKED / LIMITED / OK by anything missing.",
+    "",
+    "tools[<id>]:",
+    "  source        'path'    -> locate a runnable command (where/which) trying each alias;",
+    "                'env-dir' -> a directory existence check (envVar resolved from ht config).",
+    "  aliases       command names to try in order (e.g. python, python3, py). First hit wins.",
+    "  verify        argv passed to the resolved command to print its version (existence proof too).",
+    "                Use a flag that prints-and-exits. NEVER use `python -v` (verbose REPL -> hangs);",
+    "                use `python --version`.",
+    "  versionStream 'stdout' (default) or 'stderr' (java -version prints to stderr).",
+    "  versionRegex  capture group(s) for the numeric version in the verify output.",
+    "  version       default required range for this tool, {min, max} as [min, max) -min",
+    "                inclusive, max exclusive; either may be null/omitted = unbounded. A",
+    "                requirement dependency may override this.",
+    "  fallback      when not on PATH, probe <base>/<segments>/<exe>. base is a config env key",
+    "                (DEVECO_SDK_HOME / DEVECO_HOME). Mirrors how the skills resolve hdc/java.",
+    "  hint          shown when the tool is missing.",
+    "",
+    "requirements[]: name + kind (skill|agent) + dependencies[] of",
+    "  { tool, level: 'required'|'optional', version?: {min,max} }.",
+    "  A missing 'required' tool -> BLOCKED; only 'optional' missing -> LIMITED; else OK."
+  ],
+
+  "tools": {
+    "deveco": {
+      "source": "env-dir",
+      "envVar": "DEVECO_SDK_HOME",
+      "hint": "set DEVECO_SDK_HOME via `ht init` (DevEco Studio install)"
+    },
+    "adb": {
+      "source": "path",
+      "aliases": ["adb"],
+      "verify": ["version"],
+      "versionRegex": "(\\d+\\.\\d+(?:\\.\\d+)?)",
+      "hint": "Android SDK platform-tools (needed for Android-device capture)"
+    },
+    "hdc": {
+      "source": "path",
+      "aliases": ["hdc"],
+      "verify": ["-v"],
+      "versionRegex": "(\\d+\\.\\d+(?:\\.\\d+)?)",
+      "fallback": { "base": "DEVECO_SDK_HOME", "segments": ["default", "openharmony", "toolchains"], "exe": "hdc" },
+      "hint": "ships with DevEco: <sdk>/default/openharmony/toolchains"
+    },
+    "python": {
+      "source": "path",
+      "aliases": ["python", "python3", "py"],
+      "verify": ["--version"],
+      "versionRegex": "(\\d+\\.\\d+(?:\\.\\d+)?)",
+      "version": { "min": "3.10.0", "max": null },
+      "hint": "install Python >= 3.10 and add to PATH (UI-align capture/parse scripts)"
+    },
+    "uv": {
+      "source": "path",
+      "aliases": ["uv"],
+      "verify": ["--version"],
+      "versionRegex": "(\\d+\\.\\d+(?:\\.\\d+)?)",
+      "hint": "https://docs.astral.sh/uv (AutoTest runs under uv)"
+    },
+    "java": {
+      "source": "path",
+      "aliases": ["java"],
+      "verify": ["-version"],
+      "versionStream": "stderr",
+      "versionRegex": "(\\d+(?:\\.\\d+){1,2})",
+      "fallback": { "base": "DEVECO_HOME", "segments": ["jbr", "bin"], "exe": "java" },
+      "hint": "any JDK 17+, or reuse DevEco jbr: <deveco>/jbr/bin"
+    },
+    "gitnexus": {
+      "source": "path",
+      "aliases": ["gitnexus"],
+      "verify": ["--version"],
+      "versionRegex": "(\\d+\\.\\d+(?:\\.\\d+)?)",
+      "hint": "npm i -g gitnexus && gitnexus setup"
+    }
+  },
+
+  "requirements": [
+    {
+      "name": "hmos-spec-generate",
+      "kind": "skill",
+      "dependencies": [{ "tool": "gitnexus", "level": "required" }]
+    },
+    {
+      "name": "hmos-resources-convert",
+      "kind": "skill",
+      "dependencies": [{ "tool": "java", "level": "optional" }],
+      "note": "no java -> falls back to source res/"
+    },
+    {
+      "name": "hmos-batch-ui-align",
+      "kind": "skill",
+      "dependencies": [
+        { "tool": "python", "level": "required", "version": { "min": "3.10.0", "max": null } },
+        { "tool": "adb", "level": "optional" }
+      ],
+      "note": "adb only for page exploration"
+    },
+    {
+      "name": "hmos-incremental-ui-align",
+      "kind": "skill",
+      "dependencies": [
+        { "tool": "deveco", "level": "required" },
+        { "tool": "python", "level": "required", "version": { "min": "3.10.0", "max": null } },
+        { "tool": "hdc", "level": "required" },
+        { "tool": "adb", "level": "required" }
+      ]
+    },
+    {
+      "name": "hmos-integration-test",
+      "kind": "skill",
+      "dependencies": [
+        { "tool": "deveco", "level": "required" },
+        { "tool": "uv", "level": "required" },
+        { "tool": "hdc", "level": "required" }
+      ]
+    },
+    {
+      "name": "hmos-fix-build-errors",
+      "kind": "skill",
+      "dependencies": [{ "tool": "deveco", "level": "required" }]
+    },
+    {
+      "name": "hmos-convert-pipeline",
+      "kind": "skill",
+      "dependencies": [
+        { "tool": "deveco", "level": "required" },
+        { "tool": "uv", "level": "optional" },
+        { "tool": "hdc", "level": "optional" }
+      ],
+      "note": "test stage skippable via skip_test"
+    },
+    {
+      "name": "hmos-hypium-convert-pipeline",
+      "kind": "skill",
+      "dependencies": [
+        { "tool": "deveco", "level": "required" },
+        { "tool": "python", "level": "required", "version": { "min": "3.10.0", "max": null } },
+        { "tool": "hdc", "level": "required" }
+      ],
+      "note": "Hypium self-tests do not require uv or TEST_API_KEY"
+    },
+    {
+      "name": "logic-context-builder",
+      "kind": "agent",
+      "dependencies": [{ "tool": "python", "level": "optional" }]
+    },
+    {
+      "name": "logic-coder",
+      "kind": "agent",
+      "dependencies": [{ "tool": "python", "level": "optional" }]
+    },
+    {
+      "name": "spec-generator",
+      "kind": "agent",
+      "dependencies": [{ "tool": "gitnexus", "level": "required" }]
+    },
+    {
+      "name": "build-fixer",
+      "kind": "agent",
+      "dependencies": [{ "tool": "deveco", "level": "required" }]
+    },
+    {
+      "name": "code-reviewer",
+      "kind": "agent",
+      "dependencies": [{ "tool": "deveco", "level": "optional" }]
+    },
+    {
+      "name": "review-fixer",
+      "kind": "agent",
+      "dependencies": []
+    },
+    {
+      "name": "self-tester",
+      "kind": "agent",
+      "dependencies": [
+        { "tool": "uv", "level": "required" },
+        { "tool": "hdc", "level": "required" }
+      ]
+    },
+    {
+      "name": "self-test-fixer",
+      "kind": "agent",
+      "dependencies": []
+    }
+  ]
+}
+
+

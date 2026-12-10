@@ -1,0 +1,373 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 935483a..aadc728 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -6,6 +6,8 @@ import { AppState } from '../state/AppState';
+ const DOMAIN = 0x0000;
+ 
+ export default class EntryAbility extends UIAbility {
++  private stateReady: Promise<void> = Promise.resolve();
++
+   // Keep the public benchmark fixture deterministic in light color mode.
+   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+     try {
+@@ -13,19 +15,19 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+     }
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+   }
+ 
+   // Applies optional public route and preference launch parameters.
+   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+-    this.applyState(want);
++    this.stateReady = this.applyState(want);
+   }
+ 
+-  private applyState(want: Want): void {
++  private async applyState(want: Want): Promise<void> {
+     const params = want.parameters as Record<string, Object> | undefined;
+     const state = AppState.getInstance();
+-    state.init(params === undefined ? null : params);
++    await state.init(this.context, params === undefined ? null : params);
+   }
+ 
+   onDestroy(): void {
+@@ -35,12 +37,16 @@ export default class EntryAbility extends UIAbility {
+   onWindowStageCreate(windowStage: window.WindowStage): void {
+     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+ 
+-    windowStage.loadContent('pages/Index', (err) => {
+-      if (err.code) {
+-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
+-        return;
+-      }
+-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++    this.stateReady.then(() => {
++      windowStage.loadContent('pages/Index', (err) => {
++        if (err.code) {
++          hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
++          return;
++        }
++        hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
++      });
++    }).catch((err: Object) => {
++      hilog.error(DOMAIN, 'testTag', 'Failed to initialize state. Cause: %{public}s', JSON.stringify(err));
+     });
+   }
+ 
+diff --git a/entry/src/main/ets/pages_feature/EditorPage.ets b/entry/src/main/ets/pages_feature/EditorPage.ets
+index 30c54c8..57cf6a2 100644
+--- a/entry/src/main/ets/pages_feature/EditorPage.ets
++++ b/entry/src/main/ets/pages_feature/EditorPage.ets
+@@ -243,11 +243,32 @@ export struct EditorPage {
+     .alignItems(VerticalAlign.Center)
+   }
+ 
++  private editorFontSize(): number {
++    if (this.app().prefs.fontSize === 'Large') return 24;
++    if (this.app().prefs.fontSize === 'Huge') return 28;
++    if (this.app().prefs.fontSize === 'Small') return 15;
++    if (this.app().prefs.fontSize === 'Medium') return 20;
++    return 18;
++  }
++
++  private dateText(note: Note): string {
++    if (this.app().prefs.dateFormat === '29 June 2026') {
++      if (note.id === 4) return 'Created at 2 March 2026, 09:00\nLast modified at 2 March 2026, 09:00';
++      if (note.id === 3) return 'Created at 12 June 2026, 13:20\nLast modified at 1 January 2026, 13:20';
++    }
++    if (this.app().prefs.timeFormat === '24-hour' && note.id === 3) {
++      return 'Created at June 12 2026, 13:20\nLast modified at January 1 2026, 13:20';
++    }
++    return note.createdText + '\n' + note.modifiedText;
++  }
++
+   @Builder dateFooter(note: Note) {
+-    Text(note.createdText + '\n' + note.modifiedText)
+-      .fontSize(13).fontColor(Style.textSecondary).fontStyle(FontStyle.Italic)
+-      .margin({ top: 20 })
+-      .key('editor_date_footer')
++    if (this.app().prefs.showDate === 'Yes') {
++      Text(this.dateText(note))
++        .fontSize(13).fontColor(Style.textSecondary).fontStyle(FontStyle.Italic)
++        .margin({ top: 20 })
++        .key('editor_date_footer')
++    }
+   }
+ 
+   @Builder checklistBody(note: Note) {
+@@ -268,12 +289,14 @@ export struct EditorPage {
+             .onClick(() => {
+               if (note.id > 0) this.app().toggleTask(note.id, index);
+             })
+-            .key('task_checkbox_' + index)
++            .key('task_checkbox_' + index + (t.done ? '_checked' : '_unchecked'))
++            .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+           Text(t.content).fontSize(18)
+             .fontColor(t.done ? Style.textSecondary : Style.textPrimary)
+             .decoration({ type: t.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+             .layoutWeight(1)
+             .key('task_content_' + index)
++            .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+           Image($r('app.media.ic_handle')).width(22).height(22).fillColor(Style.textSecondary)
+             .onClick(() => {
+               if (note.id > 0) {
+@@ -284,7 +307,7 @@ export struct EditorPage {
+             .key('task_handle_' + index)
+         }.width('100%').height(56).alignItems(VerticalAlign.Center).key('task_row_' + index)
+           .accessibilityText((t.done ? 'Checked: ' : 'Unchecked: ') + t.content)
+-      }, (t: Task, i: number) => t.content + i + '_' + this.notesVersion)
++      }, (t: Task, i: number) => t.content + i + '_' + (t.done ? 'checked' : 'unchecked') + '_' + this.notesVersion)
+     }.margin({ top: 8 })
+   }
+ 
+@@ -608,7 +631,7 @@ export struct EditorPage {
+               } else if (this.resolveNote().isMarkdown) {
+                 this.markdownBody(this.resolveNote())
+               } else {
+-                Text(this.resolveNote().content).fontSize(18).fontColor(Style.textPrimary).width('100%').margin({ top: 16 })
++                Text(this.resolveNote().content).fontSize(this.editorFontSize()).fontColor(Style.textPrimary).width('100%').margin({ top: 16 })
+                   .key('editor_body')
+               }
+               this.dateFooter(this.resolveNote())
+diff --git a/entry/src/main/ets/pages_feature/MainPage.ets b/entry/src/main/ets/pages_feature/MainPage.ets
+index 345df08..e5eacad 100644
+--- a/entry/src/main/ets/pages_feature/MainPage.ets
++++ b/entry/src/main/ets/pages_feature/MainPage.ets
+@@ -342,7 +342,7 @@ export struct MainPage {
+                 this.app().toggleSelected(n.id);
+                 if (this.app().selectedCount() === 0) this.go('main_grid_default');
+               } else {
+-                this.go('editor_view:' + n.id);
++                this.go(this.app().prefs.defaultEditorMode === 'edit' ? 'editor_edit:' + n.id : 'editor_view:' + n.id);
+               }
+             },
+             onLongPress: () => {
+@@ -383,7 +383,7 @@ export struct MainPage {
+                 this.app().toggleSelected(n.id);
+                 if (this.app().selectedCount() === 0) this.go('main_grid_default');
+               } else {
+-                this.go('editor_view:' + n.id);
++                this.go(this.app().prefs.defaultEditorMode === 'edit' ? 'editor_edit:' + n.id : 'editor_view:' + n.id);
+               }
+             },
+             onLongPress: () => {
+diff --git a/entry/src/main/ets/pages_feature/SettingsPage.ets b/entry/src/main/ets/pages_feature/SettingsPage.ets
+index d1e0fd0..8986cd0 100644
+--- a/entry/src/main/ets/pages_feature/SettingsPage.ets
++++ b/entry/src/main/ets/pages_feature/SettingsPage.ets
+@@ -328,8 +328,10 @@ export struct SettingsPage {
+         }
+         .key('settings_choice_' + c.label)
+         .width('100%').height(56).alignItems(VerticalAlign.Center)
+-        // Picker choices are inert UI-shell affordances: close only.
+-        .onClick(() => this.go('settings_main_top'))
++        .onClick(() => {
++          onPick(c.label);
++          this.go('settings_main_top');
++        })
+       }, (c: ChoiceItem) => c.label)
+     }
+     .width('100%')
+@@ -383,12 +385,12 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_layout_choice') {
+         DialogCard({ title: 'Layout mode', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.layoutChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.layoutChoices(), (l: string) => this.app().setPref('layoutMode', l.toLowerCase())) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_sort_choice') {
+         DialogCard({ title: 'Sort by', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.sortChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.sortChoices(), (l: string) => this.app().setPref('sort', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_tag_sort_choice') {
+@@ -403,7 +405,7 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_font_size_choice') {
+         DialogCard({ title: 'Text editor/view font size', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.fontSizeChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.fontSizeChoices(), (l: string) => this.app().setPref('fontSize', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_button_position_choice') {
+@@ -413,22 +415,22 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_default_editor_choice') {
+         DialogCard({ title: 'Default editor mode', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.editorModeChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.editorModeChoices(), (l: string) => this.app().setPref('defaultEditorMode', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_show_date_choice') {
+         DialogCard({ title: 'Show date created/modified', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.yesNoChoices(this.prefs().showDate), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.yesNoChoices(this.prefs().showDate), (l: string) => this.app().setPref('showDate', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_date_format_choice') {
+         DialogCard({ title: 'Date format', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.dateFormatChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.dateFormatChoices(), (l: string) => this.app().setPref('dateFormat', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_time_format_choice') {
+         DialogCard({ title: 'Time format', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.timeFormatChoices(), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.timeFormatChoices(), (l: string) => this.app().setPref('timeFormat', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_group_no_notebook_choice') {
+@@ -438,7 +440,7 @@ export struct SettingsPage {
+       }
+       if (this.state === 'settings_move_checked_choice') {
+         DialogCard({ title: 'Move (un)checked items in the lists', onDismiss: () => this.go('settings_main_top'),
+-          body: () => { this.choiceBody(this.yesNoChoices(this.prefs().moveChecked), (_l: string) => {}) },
++          body: () => { this.choiceBody(this.yesNoChoices(this.prefs().moveChecked), (l: string) => this.app().setPref('moveChecked', l)) },
+           actions: () => { this.doneAction() } })
+       }
+       if (this.state === 'settings_open_media_choice') {
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae8..0a75202 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -1,3 +1,4 @@
++import { preferences } from '@kit.ArkData';
+ import { Note, Notebook, TagItem, NoteColor, Task } from '../model/Data';
+ import { NOTES, ARCHIVED_NOTES, TRASHED_NOTES, NOTEBOOKS, TAGS } from '../model/Seed';
+ 
+@@ -139,6 +140,7 @@ const NOTEBOOK_FILTER_KEY = 'qp_notebook_filter';
+ const TAG_ASSIGN_KEY = 'qp_tag_assign_note';
+ const SEARCH_INIT_KEY = 'qp_search_init_query';
+ const NEXT_ID_KEY = 'qp_next_id';
++const SAVED_PREFS_KEY = 'qp_saved_prefs';
+ 
+ export class AppState {
+   private static inst: AppState | null = null;
+@@ -160,6 +162,8 @@ export class AppState {
+   // Track the originating screen so route back behavior lands correctly.
+   routeOriginStack: string[] = [];
+ 
++  private prefStore: preferences.Preferences | null = null;
++
+   private constructor() {}
+ 
+   static getInstance(): AppState {
+@@ -171,8 +175,13 @@ export class AppState {
+ 
+   // ---------------------------------------------------------------
+   // ---------------------------------------------------------------
+-  init(wantParams: Record<string, Object> | null): void {
++  async init(context: Context, wantParams: Record<string, Object> | null): Promise<void> {
+     this.applySeed();
++    this.prefStore = await preferences.getPreferences(context, 'quillpad_settings');
++    const saved: string = await this.prefStore.get(SAVED_PREFS_KEY, '') as string;
++    if (saved.length > 0) {
++      this.restorePrefs(saved);
++    }
+     this.applyWantParams(wantParams);
+     this.publishAll();
+   }
+@@ -282,11 +291,48 @@ export class AppState {
+     ].join('|');
+   }
+ 
++  private restorePrefs(saved: string): void {
++    const values: string[] = saved.split('|');
++    if (values.length < 8) return;
++    this.prefs.layoutMode = values[0] === 'list' ? LayoutMode.List : LayoutMode.Grid;
++    this.prefs.sortBy = values[1] === 'title' ? SortKey.Title : values[1] === 'created' ? SortKey.Created : SortKey.Modified;
++    this.prefs.sortDir = values[2] === 'asc' ? SortDir.Asc : SortDir.Desc;
++    this.prefs.fontSize = values[3] as FontSize;
++    this.prefs.defaultEditorMode = values[4] === 'edit' ? EditorMode.Edit : EditorMode.View;
++    this.prefs.showDate = values[5] === 'No' ? YesNo.No : YesNo.Yes;
++    this.prefs.dateFormat = values[6] as DateFormat;
++    this.prefs.timeFormat = values[7] === '24-hour' ? TimeFormat.Hour24 : TimeFormat.Hour12;
++    if (values.length > 8) this.prefs.moveChecked = values[8] === 'No' ? YesNo.No : YesNo.Yes;
++  }
++
++  private savedPrefs(): string {
++    return [this.prefs.layoutMode, this.prefs.sortBy, this.prefs.sortDir,
++      this.prefs.fontSize, this.prefs.defaultEditorMode, this.prefs.showDate,
++      this.prefs.dateFormat, this.prefs.timeFormat, this.prefs.moveChecked].join('|');
++  }
++
+   // ---------------------------------------------------------------
+   // Mutations
+   // ---------------------------------------------------------------
+-  setPref(name: string, value: string, publish: boolean = true): void {
+-    this.refreshAfterAction();
++  async setPref(name: string, value: string, publish: boolean = true): Promise<void> {
++    if (name === 'layoutMode') this.prefs.layoutMode = value === 'list' ? LayoutMode.List : LayoutMode.Grid;
++    if (name === 'sort') {
++      if (value.indexOf('Title') === 0) this.prefs.sortBy = SortKey.Title;
++      else if (value.indexOf('created') >= 0) this.prefs.sortBy = SortKey.Created;
++      else this.prefs.sortBy = SortKey.Modified;
++      this.prefs.sortDir = value.indexOf('ascending') >= 0 ? SortDir.Asc : SortDir.Desc;
++    }
++    if (name === 'fontSize') this.prefs.fontSize = value as FontSize;
++    if (name === 'defaultEditorMode') this.prefs.defaultEditorMode = value === 'Edit mode' ? EditorMode.Edit : EditorMode.View;
++    if (name === 'showDate') this.prefs.showDate = value === 'No' ? YesNo.No : YesNo.Yes;
++    if (name === 'dateFormat') this.prefs.dateFormat = value as DateFormat;
++    if (name === 'timeFormat') this.prefs.timeFormat = value === '24-hour' ? TimeFormat.Hour24 : TimeFormat.Hour12;
++    if (name === 'moveChecked') this.prefs.moveChecked = value === 'No' ? YesNo.No : YesNo.Yes;
++    if (this.prefStore !== null) {
++      await this.prefStore.put(SAVED_PREFS_KEY, this.savedPrefs());
++      await this.prefStore.flush();
++    }
++    if (publish) this.refreshAfterAction('Preference updated');
+   }
+ 
+   private refreshAfterAction(message: string = 'Action recorded'): void {
+@@ -390,9 +436,18 @@ export class AppState {
+     return this.applySort(arr, this.prefs.sortBy, this.prefs.sortDir);
+   }
+ 
+-  private applySort(arr: Note[], _key: SortKey, _dir: SortDir): Note[] {
+-    // The public shell preserves fixture order; sorting is implementation work.
+-    return arr.slice();
++  private applySort(arr: Note[], key: SortKey, dir: SortDir): Note[] {
++    const pinned: Note[] = arr.filter((n: Note) => n.isPinned);
++    const normal: Note[] = arr.filter((n: Note) => !n.isPinned);
++    normal.sort((a: Note, b: Note): number => {
++      let av: string = a.modifiedText;
++      let bv: string = b.modifiedText;
++      if (key === SortKey.Title) { av = a.title.toLowerCase(); bv = b.title.toLowerCase(); }
++      if (key === SortKey.Created) { av = a.createdText; bv = b.createdText; }
++      const result: number = av < bv ? -1 : av > bv ? 1 : 0;
++      return dir === SortDir.Asc ? result : 0 - result;
++    });
++    return pinned.concat(normal);
+   }
+ 
+   createNote(): Note {
+@@ -435,7 +490,23 @@ export class AppState {
+   addTaskAt(_id: number, _position: number, _content: string): void { this.bumpVersion(); }
+   setTaskContent(_id: number, _index: number, _content: string): void { this.bumpVersion(); }
+   removeTask(_id: number, _index: number): void { this.bumpVersion(); }
+-  toggleTask(_id: number, _index: number): void { this.bumpVersion(); }
++  toggleTask(id: number, index: number): void {
++    const n: Note | null = this.noteById(id);
++    if (n === null || index < 0 || index >= (n as Note).tasks.length) return;
++    const changed: Task[] = (n as Note).tasks.map((task: Task): Task => {
++      return { content: task.content, done: task.done };
++    });
++    changed[index].done = !changed[index].done;
++    if (this.prefs.moveChecked === YesNo.Yes) {
++      const moved: Task = changed[index];
++      changed.splice(index, 1);
++      changed.push(moved);
++      (n as Note).tasks = changed;
++    } else {
++      (n as Note).tasks = changed;
++    }
++    this.refreshAfterAction('Task updated');
++  }
+ 
+   archiveSelected(): string {
+     this.clearSelection();

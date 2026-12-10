@@ -1,0 +1,350 @@
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 9aa585ccc1397b8b67bc32c4b0f770f14d73a397..ed69eba11beb6f8f4ed3948d61bd4c6ac430dac6 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -2,7 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
+ import { hilog } from '@kit.PerformanceAnalysisKit';
+ import { window } from '@kit.ArkUI';
+ import {
+-  ROUTE, SEED_DOC_MD_POPULATED, SEED_TODO_TEXT, SK, TAB, seedDefault
++  ROUTE, SEED_DOC_MD_POPULATED, SEED_TODO_TEXT, SK, TAB, initializeStartupPersistence, seedDefault
+ } from '../model/AppModel';
+ 
+ const DOMAIN = 0x0000;
+@@ -66,6 +66,7 @@ export default class EntryAbility extends UIAbility {
+     } catch (err) {
+       hilog.error(DOMAIN, 'a2h', 'Failed to set color mode. Cause: %{public}s', JSON.stringify(err));
+     }
++    initializeStartupPersistence(this.context);
+     seedDefault();
+     this.selectSurface(want);
+   }
+diff --git a/entry/src/main/ets/model/AppModel.ets b/entry/src/main/ets/model/AppModel.ets
+index f44f787d413465e8dd92eecfbe11be79088a2c44..ef51d23ccb21979babc1278bea7949dfe503f580 100644
+--- a/entry/src/main/ets/model/AppModel.ets
++++ b/entry/src/main/ets/model/AppModel.ets
+@@ -1,5 +1,8 @@
+ /** Public, implementation-neutral state exposed by the Markor UI shell. */
+ 
++import { preferences } from '@kit.ArkData';
++import { common } from '@kit.AbilityKit';
++
+ export class FsEntry {
+   name: string = '';
+   description: string = '';
+@@ -110,6 +113,29 @@ export const SEED_TODO_PROJECTS: string[] = [
+   'shopping', 'family', 'reading', 'work', 'travel', 'music', 'video'
+ ];
+ 
++const STARTUP_PREFS: string = 'startup_state';
++let startupPreferences: preferences.Preferences | undefined = undefined;
++
++export function initializeStartupPersistence(context: common.UIAbilityContext): void {
++  startupPreferences = preferences.getPreferencesSync(context, { name: STARTUP_PREFS });
++}
++
++export function saveStartTab(startTab: number): void {
++  if (startupPreferences === undefined) {
++    return;
++  }
++  startupPreferences.putSync(SK.START_TAB, startTab);
++  startupPreferences.flushSync();
++}
++
++function readStartTab(): number {
++  if (startupPreferences === undefined) {
++    return TAB.NOTEBOOK;
++  }
++  const stored: number = startupPreferences.getSync(SK.START_TAB, TAB.NOTEBOOK) as number;
++  return stored >= TAB.NOTEBOOK && stored <= TAB.MORE ? stored : TAB.NOTEBOOK;
++}
++
+ export function parseTodo(line: string): TodoTask {
+   const task: TodoTask = new TodoTask();
+   task.raw = line;
+@@ -157,8 +183,8 @@ export function seedDefault(): void {
+   AppStorage.setOrCreate<string>(SK.EDITOR_TITLE, 'sample.md');
+   AppStorage.setOrCreate<string>(SK.EDITOR_PATH, 'sample.md');
+   AppStorage.setOrCreate<string>(SK.EDITOR_FORMAT, 'Markdown');
+-  AppStorage.setOrCreate<number>(SK.START_TAB, TAB.NOTEBOOK);
+-  const startTab: number = AppStorage.get<number>(SK.START_TAB) ?? TAB.NOTEBOOK;
++  const startTab: number = readStartTab();
++  AppStorage.setOrCreate<number>(SK.START_TAB, startTab);
+   AppStorage.setOrCreate<number>(SK.CUR_TAB, startTab);
+   AppStorage.setOrCreate<string>(SK.CUR_ROUTE, ROUTE.MAIN);
+   AppStorage.setOrCreate<string>(SK.CUR_FOLDER, '');
+diff --git a/entry/src/main/ets/pages/IntroPage.ets b/entry/src/main/ets/pages/IntroPage.ets
+index 8ea7da65db017444aa6b318a29923e264cd06738..98e00b9087e0fbe9a41a8cb5e1b3ab209919052b 100644
+--- a/entry/src/main/ets/pages/IntroPage.ets
++++ b/entry/src/main/ets/pages/IntroPage.ets
+@@ -1,64 +1,67 @@
+-/**
+- * IntroPage — first-run intro slides (Markor / View / Share / ToDo / Done).
+- *
++/**
++ * IntroPage — first-run intro slides (Markor / View / Share / ToDo / Done).
++ *
+  * First-run slides with stable Next, Skip, and Done action keys.
+- */
+-import router from '@ohos.router';
+-import { SK, ROUTE } from '../model/AppModel';
+-
+-@Entry
+-@Component
+-struct IntroPage {
+-  @State slide: number = 0;
+-  private titles: string[] = ['Markor', 'View', 'Share', 'To-Do', 'Done'];
+-  private descs: string[] = [
+-    'Write down notes, manage tasks',
+-    'View your documents',
+-    'Share text into Markor',
+-    'Manage your tasks',
+-    'All set!',
+-  ];
+-  private icons: Resource[] = [
+-    $r('app.media.gs_markdown_black_24dp'),
+-    $r('app.media.ic_visibility_black_24dp'),
+-    $r('app.media.ic_share_black_24dp'),
+-    $r('app.media.ic_assignment_turned_in_black_24dp'),
+-    $r('app.media.ic_check_circle_24dp'),
+-  ];
+-
+-  build() {
+-    Column() {
+-      Flex({ justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
+-        Text($r('app.string.skip')).fontSize(14).fontColor('#FFFFFF').padding(12).key('intro_skip')
++ */
++import router from '@ohos.router';
++import { SK, ROUTE } from '../model/AppModel';
++
++@Entry
++@Component
++struct IntroPage {
++  @State slide: number = 0;
++  private titles: string[] = ['Markor', 'View', 'Share', 'To-Do', 'Done'];
++  private descs: string[] = [
++    'Write down notes, manage tasks',
++    'View your documents',
++    'Share text into Markor',
++    'Manage your tasks',
++    'All set!',
++  ];
++  private icons: Resource[] = [
++    $r('app.media.gs_markdown_black_24dp'),
++    $r('app.media.ic_visibility_black_24dp'),
++    $r('app.media.ic_share_black_24dp'),
++    $r('app.media.ic_assignment_turned_in_black_24dp'),
++    $r('app.media.ic_check_circle_24dp'),
++  ];
++
++  build() {
++    Column() {
++      Flex({ justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
++        Text($r('app.string.skip')).fontSize(14).fontColor('#FFFFFF').padding(12).key('intro_skip')
+           .onClick(() => { AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.MAIN); router.replaceUrl({ url: ROUTE.MAIN }); })
+-      }.width('100%')
+-
+-      Column() {
+-        Image(this.icons[this.slide]).width(120).height(120).fillColor('#FFFFFF')
+-        Text(this.titles[this.slide]).fontSize(28).fontColor('#FFFFFF').margin({ top: 24 }).fontWeight(FontWeight.Medium)
+-        Text(this.descs[this.slide]).fontSize(15).fontColor('#E0E0E0').margin({ top: 12, left: 32, right: 32 })
+-          .textAlign(TextAlign.Center)
+-      }.layoutWeight(1).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+-
+-      Row() {
+-        ForEach([0, 1, 2, 3, 4], (i: number) => {
+-          Column()
+-            .width(8).height(8).borderRadius(4)
+-            .backgroundColor(i === this.slide ? '#FFFFFF' : '#7E57C2')
+-            .margin({ left: 4, right: 4 })
+-        }, (i: number) => `dot_${i}`)
+-      }.width('100%').justifyContent(FlexAlign.Center).padding(16)
+-
+-      Row() {
+-        Button(this.slide < 4 ? 'Next' : 'Done')
+-          .backgroundColor('#FFFFFF').fontColor('#5E35B1')
+-          .key(this.slide < 4 ? 'intro_next' : 'intro_done')
++      }.width('100%')
++
++      Column() {
++        Image(this.icons[this.slide]).width(120).height(120).fillColor('#FFFFFF')
++        Text(this.titles[this.slide]).fontSize(28).fontColor('#FFFFFF').margin({ top: 24 }).fontWeight(FontWeight.Medium)
++        Text(this.descs[this.slide]).fontSize(15).fontColor('#E0E0E0').margin({ top: 12, left: 32, right: 32 })
++          .textAlign(TextAlign.Center)
++      }.layoutWeight(1).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
++
++      Row() {
++        ForEach([0, 1, 2, 3, 4], (i: number) => {
++          Column()
++            .width(8).height(8).borderRadius(4)
++            .backgroundColor(i === this.slide ? '#FFFFFF' : '#7E57C2')
++            .margin({ left: 4, right: 4 })
++        }, (i: number) => `dot_${i}`)
++      }.width('100%').justifyContent(FlexAlign.Center).padding(16)
++
++      Row() {
++        Button(this.slide < 4 ? 'Next' : 'Done')
++          .backgroundColor('#FFFFFF').fontColor('#5E35B1')
++          .key(this.slide < 4 ? 'intro_next' : 'intro_done')
+           .onClick(() => {
+             if (this.slide < 4) { this.slide++; }
+             else {
++              AppStorage.set<boolean>(SK.INTRO_COMPLETE, true);
++              AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.PERMISSION);
++              router.replaceUrl({ url: ROUTE.PERMISSION });
+             }
+           })
+-      }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 32 })
+-    }.width('100%').height('100%').backgroundColor('#5E35B1')
+-  }
+-}
++      }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 32 })
++    }.width('100%').height('100%').backgroundColor('#5E35B1')
++  }
++}
+diff --git a/entry/src/main/ets/pages/PermissionPage.ets b/entry/src/main/ets/pages/PermissionPage.ets
+index 299816f746b031bdb6dafe7d88ef56e4bb0320f7..7fdbb889410649aa97f1be001242d21d2a2285fc 100644
+--- a/entry/src/main/ets/pages/PermissionPage.ets
++++ b/entry/src/main/ets/pages/PermissionPage.ets
+@@ -1,31 +1,34 @@
+-/**
+- * PermissionPage — StoragePermissionActivity gate.
+- *
++/**
++ * PermissionPage — StoragePermissionActivity gate.
++ *
+  * Storage permission gate with stable spa_yes and spa_exit action keys.
+  */
+ import router from '@ohos.router';
+ import { SK, ROUTE } from '../model/AppModel';
+ 
+ @Entry
+-@Component
+-struct PermissionPage {
+-  build() {
+-    Column() {
+-      Column() {
+-        Image($r('app.media.ic_folder_white_24dp')).width(96).height(96).fillColor('#1976D2')
+-        Text($r('app.string.storage_permission_required')).fontSize(16).fontColor('#212121')
+-          .margin({ top: 24, left: 24, right: 24 }).textAlign(TextAlign.Center)
+-      }.layoutWeight(1).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+-
+-      Row() {
++@Component
++struct PermissionPage {
++  build() {
++    Column() {
++      Column() {
++        Image($r('app.media.ic_folder_white_24dp')).width(96).height(96).fillColor('#1976D2')
++        Text($r('app.string.storage_permission_required')).fontSize(16).fontColor('#212121')
++          .margin({ top: 24, left: 24, right: 24 }).textAlign(TextAlign.Center)
++      }.layoutWeight(1).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
++
++      Row() {
+         Button('OK').backgroundColor('#1976D2').fontColor('#FFFFFF').key('spa_yes')
+-          .onClick(() => {})
++          .onClick(() => {
++            AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.MAIN);
++            router.replaceUrl({ url: ROUTE.MAIN });
++          })
+         Button('Exit').backgroundColor('#FFFFFF').fontColor('#1976D2').key('spa_exit').margin({ left: 12 })
+           .onClick(() => {
+             AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.MAIN);
+             router.replaceUrl({ url: ROUTE.MAIN });
+           })
+-      }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 48 })
+-    }.width('100%').height('100%').backgroundColor('#FAFAFA')
+-  }
+-}
++      }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 48 })
++    }.width('100%').height('100%').backgroundColor('#FAFAFA')
++  }
++}
+diff --git a/entry/src/main/ets/pages/SettingsSubPage.ets b/entry/src/main/ets/pages/SettingsSubPage.ets
+index ec265369a03ca4a388c22c01a21e4765408fc020..6d1e8d6b9f65cf86373b7a5820aeb678884ab0a9 100644
+--- a/entry/src/main/ets/pages/SettingsSubPage.ets
++++ b/entry/src/main/ets/pages/SettingsSubPage.ets
+@@ -1,5 +1,5 @@
+ import router from '@ohos.router';
+-import { SK, TAB } from '../model/AppModel';
++import { SK, TAB, saveStartTab } from '../model/AppModel';
+ 
+ @Entry
+ @Component
+@@ -12,12 +12,14 @@ struct SettingsSubPage {
+   @StorageLink(SK.COLOR_PRESET) private colorPreset: string = 'Default';
+   @StorageLink(SK.HIGHLIGHT_ENABLED) private highlighting: boolean = true;
+   @StorageLink(SK.PREVIEW_FIRST) private previewFirst: boolean = false;
++  @State private startTabSummary: string = 'Notebook';
+ 
+   aboutToAppear(): void {
+     const params = router.getParams() as Record<string, string>;
+     if (params && params.name) {
+       this.name = params.name;
+     }
++    this.startTabSummary = this.startTabLabel();
+   }
+ 
+   private startTabLabel(): string {
+@@ -49,7 +51,25 @@ struct SettingsSubPage {
+     return [];
+   }
+ 
+-  private choose(_value: string): void {
++  private commitStartTab(selectedTab: number, label: string): void {
++    AppStorage.set<number>(SK.START_TAB, selectedTab);
++    this.startTab = selectedTab;
++    this.startTabSummary = label;
++    saveStartTab(selectedTab);
++  }
++
++  private choose(value: string, choiceType: string): void {
++    if (choiceType === 'start_tab') {
++      if (value === 'To-Do') {
++        this.commitStartTab(TAB.TODO, value);
++      } else if (value === 'QuickNote') {
++        this.commitStartTab(TAB.QUICKNOTE, value);
++      } else if (value === 'More') {
++        this.commitStartTab(TAB.MORE, value);
++      } else {
++        this.commitStartTab(TAB.NOTEBOOK, value);
++      }
++    }
+     this.choice = '';
+   }
+ 
+@@ -87,7 +107,7 @@ struct SettingsSubPage {
+       this.row('QuickNote', 'Documents/markor/quicknote.md', 'pref_key__quicknote_filepath')
+       this.row('To-Do', 'Documents/markor/todo.todo.txt', 'pref_key__todo_filepath')
+       this.header('Application')
+-      this.row('App start tab', this.startTabLabel(), 'pref_key__app_start_tab_v2', 'start_tab')
++      this.row('App start tab', this.startTabSummary, 'pref_key__app_start_tab_v2', 'start_tab')
+       this.row('Theme', this.theme, 'pref_key__app_theme', 'theme')
+       this.row(
+         'Basic color scheme',
+@@ -173,14 +193,14 @@ struct SettingsSubPage {
+   }
+ 
+   @Builder
+-  choiceDialog() {
++  choiceDialog(choiceType: string) {
+     Column() {
+       Text('Choose option').fontSize(18).padding(16)
+       ForEach(this.options(), (value: string) => {
+         Button(value)
+           .width('100%')
+           .key('settings_choice__' + value)
+-          .onClick(() => { this.choose(value); })
++          .onClick(() => { this.choose(value, choiceType); })
+       }, (value: string) => value)
+       Button('CANCEL').onClick(() => { this.choice = ''; })
+     }
+@@ -215,7 +235,7 @@ struct SettingsSubPage {
+ 
+       if (this.choice.length > 0) {
+         Column() {}.width('100%').height('100%').backgroundColor('rgba(0,0,0,0.4)')
+-        this.choiceDialog()
++        this.choiceDialog(this.choice)
+       }
+     }.width('100%').height('100%').backgroundColor('#FFFFFF')
+   }

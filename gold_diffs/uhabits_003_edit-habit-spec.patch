@@ -1,0 +1,130 @@
+diff --git a/entry/src/main/ets/common/AppRouter.ets b/entry/src/main/ets/common/AppRouter.ets
+index 5de8fa4..d97e14c 100644
+--- a/entry/src/main/ets/common/AppRouter.ets
++++ b/entry/src/main/ets/common/AppRouter.ets
+@@ -46,4 +46,8 @@ export class AppRouter {
+   static back(): void {
+     router.back()
+   }
++
++  static backToHabitList(): void {
++    router.back({ url: 'pages/Index' })
++  }
+ }
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158b..f685910 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -5,8 +5,14 @@
+ // Habit creation appears to succeed (returns a positive row ID) but data is
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
++import { preferences } from '@kit.ArkData'
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
+ 
++interface EditableTextFields {
++  question: string
++  description: string
++}
++
+ // Entry record type
+ export interface EntryRecord {
+   id: number
+@@ -89,11 +95,24 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private textFieldPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+     // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.textFieldPrefs = await preferences.getPreferences(context, 'uhabits_editable_text_fields')
++    const persisted = await this.textFieldPrefs.get('habit_text_fields', '') as string
++    if (persisted.length > 0) {
++      const fields = JSON.parse(persisted) as Record<string, EditableTextFields>
++      for (const habit of this.habits) {
++        const saved = fields[String(habit.id)]
++        if (saved !== undefined) {
++          habit.question = saved.question
++          habit.description = saved.description
++        }
++      }
++    }
+     this.resetIds()
+   }
+ 
+@@ -129,16 +148,18 @@ export class HabitDatabase {
+   }
+ 
+   async updateHabit(habit: HabitData): Promise<number> {
+-    if (this.seedMode) {
+-      for (let i = 0; i < this.habits.length; i++) {
+-        if (this.habits[i].id === habit.id) {
++    for (let i = 0; i < this.habits.length; i++) {
++      if (this.habits[i].id === habit.id) {
++        if (this.seedMode) {
+           this.habits[i] = JSON.parse(JSON.stringify(habit)) as HabitData
+-          return 1
++        } else {
++          this.habits[i].question = habit.question
++          this.habits[i].description = habit.description
++          await this.persistEditableTextFields()
+         }
++        return 1
+       }
+-      return 0
+     }
+-    // @feature:SPEC-DB — Pretend to update but don't persist changes
+     return 0
+   }
+ 
+@@ -327,6 +348,21 @@ export class HabitDatabase {
+ 
+   // ── Helper methods ─────────────────────────────────────────────────────
+ 
++  private async persistEditableTextFields(): Promise<void> {
++    if (this.textFieldPrefs === null) {
++      return
++    }
++    const fields: Record<string, EditableTextFields> = {}
++    for (const habit of this.habits) {
++      fields[String(habit.id)] = {
++        question: habit.question,
++        description: habit.description
++      }
++    }
++    await this.textFieldPrefs.put('habit_text_fields', JSON.stringify(fields))
++    await this.textFieldPrefs.flush()
++  }
++
+   private isHabitCompletedToday(habit: HabitData): boolean {
+     if (habit.type === HabitType.YES_NO) {
+       return habit.todayValue === CheckmarkValue.CHECKED
+diff --git a/entry/src/main/ets/pages/EditHabitPage.ets b/entry/src/main/ets/pages/EditHabitPage.ets
+index 1ecb381..8650bb2 100644
+--- a/entry/src/main/ets/pages/EditHabitPage.ets
++++ b/entry/src/main/ets/pages/EditHabitPage.ets
+@@ -189,7 +189,7 @@ struct EditHabitPage {
+         const rows = await db.updateHabit(existingHabit)
+         if (rows > 0) {
+           promptAction.showToast({ message: 'Habit changed' })
+-          AppRouter.back()
++          AppRouter.backToHabitList()
+         }
+       }
+     }
+diff --git a/entry/src/main/ets/pages/ShowHabitPage.ets b/entry/src/main/ets/pages/ShowHabitPage.ets
+index 1220e6a..3a6b0a3 100644
+--- a/entry/src/main/ets/pages/ShowHabitPage.ets
++++ b/entry/src/main/ets/pages/ShowHabitPage.ets
+@@ -231,6 +231,8 @@ struct ShowHabitPage {
+       this.habitName = habit.name
+       this.colorIndex = habit.color
+       this.isNumerical = habit.type === HabitType.NUMERICAL
++      this.habitQuestion = habit.question
++      this.habitDescription = habit.description
+       this.habitFreqNum = habit.freqNum
+       this.habitFreqDen = habit.freqDen
+       this.habitArchived = habit.archived

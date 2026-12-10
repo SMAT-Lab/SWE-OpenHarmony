@@ -1,0 +1,93 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 9ff945e..af9854f 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -30,6 +30,9 @@ PersistentStorage.persistProp('behavior_remember_paths', true);
+ PersistentStorage.persistProp('behavior_retention_days', '30 days');
+ PersistentStorage.persistProp('behavior_defaults_cleared', false);
+ PersistentStorage.persistProp('behavior_archive_folder', 'Current archive folder');
++PersistentStorage.persistProp('selection_alarms_moved', false);
++PersistentStorage.persistProp('row_alarms_deleted', false);
++PersistentStorage.persistProp('row_alarms_name', 'Alarms');
+ 
+ const PRIMARY: string = '#3F51B5';
+ const PRIMARY_DARK: string = '#3949AB';
+@@ -88,9 +91,9 @@ struct Index {
+   @State private selectionCriteriaOpen: boolean = false;
+   @State private stagedOperation: string = '';
+   @State private stagedNames: string[] = [];
+-  @State private alarmsMoved: boolean = false;
+-  @State private alarmsDeleted: boolean = false;
+-  @State private alarmsName: string = 'Alarms';
++  @StorageLink('selection_alarms_moved') private alarmsMoved: boolean = false;
++  @StorageLink('row_alarms_deleted') private alarmsDeleted: boolean = false;
++  @StorageLink('row_alarms_name') private alarmsName: string = 'Alarms';
+   @State private rowActionName: string = '';
+   @State private renameValue: string = '';
+   @State private editorText: string = 'Amaze sample note with resume resume markers';
+@@ -492,6 +495,9 @@ struct Index {
+   private currentFolderRows(): FileRow[] {
+     if (this.currentFolderSegments.length <= 1) {
+       let rows: FileRow[] = this.folderFiles;
++      if (this.currentFolderTitle === 'Documents' && this.alarmsMoved) {
++        rows = [{ name: 'Alarms', date: 'Moved just now', kind: 'folder' }];
++      }
+       if (this.createdFileVisible) {
+         return rows.concat([{ name: 'new-file.txt', date: 'Created just now', kind: 'file' }]);
+       }
+@@ -501,7 +507,10 @@ struct Index {
+   }
+ 
+   private rootRows(): FileRow[] {
+-    return this.files;
++    return this.files
++      .filter((row: FileRow) => !(row.name === 'Alarms' && (this.alarmsMoved || this.alarmsDeleted)))
++      .map((row: FileRow) => row.name === 'Alarms' ?
++        { name: this.alarmsName, date: row.date, kind: row.kind } : row);
+   }
+ 
+   private currentFolderPath(): string {
+@@ -937,6 +946,12 @@ struct Index {
+   }
+ 
+   private confirmStagedOperation(): void {
++    if (this.stagedOperation === 'Cut' && this.stagedNames.includes('Alarms')) {
++      this.currentFolderSegments = ['Documents'];
++      this.currentFolderTitle = 'Documents';
++      this.alarmsMoved = true;
++      this.actionStatus = 'Move completed: Alarms moved to Documents';
++    }
+     this.stagedOperation = '';
+     this.stagedNames = [];
+     this.stateId = this.currentFolderSegments.length > 0 ? 'folder_open' : 'main_default';
+@@ -961,10 +976,17 @@ struct Index {
+   }
+ 
+   private confirmRowDelete(): void {
++    if (this.rowActionName === this.alarmsName) {
++      this.alarmsDeleted = true;
++    }
+     this.setActionState('main_default', 'DELETE');
+   }
+ 
+   private confirmRowRename(): void {
++    if (this.rowActionName === this.alarmsName && this.renameValue.length > 0) {
++      this.alarmsName = this.renameValue;
++      this.rowActionName = this.renameValue;
++    }
+     this.setActionState('main_default', 'RENAME');
+   }
+ 
+@@ -3152,7 +3174,11 @@ struct Index {
+         this.ConfirmationSurface('Extract archive', 'EXTRACT')
+       }
+       if (this.stateId === 'properties_sheet') {
+-        this.SimpleSurface('Properties', ['Name', 'Path', 'Size', 'Permissions', 'Copy value'])
++        this.SimpleSurface('Properties', [
++          this.rowActionName.length > 0 ? this.rowActionName : 'Name',
++          this.rowActionName.length > 0 ? `/storage/emulated/0/${this.rowActionName}` : 'Path',
++          'Size', 'Permissions', 'Copy value'
++        ])
+       }
+       if (this.stateId === 'text_details_sheet') {
+         this.TextDetailsSurface()

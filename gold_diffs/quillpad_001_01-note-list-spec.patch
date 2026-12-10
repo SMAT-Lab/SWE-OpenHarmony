@@ -1,0 +1,174 @@
+diff --git a/entry/src/main/ets/pages_feature/EditorPage.ets b/entry/src/main/ets/pages_feature/EditorPage.ets
+index 259fce08ddfc47f1631df02681fe090c9c480d70..e86797cf3565393725a411fe33615051f29a6e6c 100644
+--- a/entry/src/main/ets/pages_feature/EditorPage.ets
++++ b/entry/src/main/ets/pages_feature/EditorPage.ets
+@@ -478,6 +478,12 @@ export struct EditorPage {
+       this.persistCreate();
+     } else if (this.state === 'editor_markdown_edit' || this.state === 'editor_insert_link') {
+       this.commitMarkdownDraft();
++    } else if (this.isGenericEdit()) {
++      const editId: number = this.parseIntSafe(this.state.substring('editor_edit:'.length));
++      const title: string = this.genericTitleDraft.trim();
++      if (title.length > 0) {
++        this.app().setNoteTitle(editId, title);
++      }
+     }
+     this.go('main_grid_default');
+   }
+diff --git a/entry/src/main/ets/state/AppState.ets b/entry/src/main/ets/state/AppState.ets
+index dc96ae86bc6bcb4f22395a8296979e52732de077..9f0a2a390be08d2377f73cc0d2f8738e0696414c 100644
+--- a/entry/src/main/ets/state/AppState.ets
++++ b/entry/src/main/ets/state/AppState.ets
+@@ -390,9 +390,27 @@ export class AppState {
+     return this.applySort(arr, this.prefs.sortBy, this.prefs.sortDir);
+   }
+ 
+-  private applySort(arr: Note[], _key: SortKey, _dir: SortDir): Note[] {
+-    // The public shell preserves fixture order; sorting is implementation work.
+-    return arr.slice();
++  private applySort(arr: Note[], key: SortKey, dir: SortDir): Note[] {
++    // Pinning is a grouping rule, independent of the chosen active sort.
++    // Array.sort is stable on the supported runtime, so equal fixture dates keep
++    // their deterministic seed order.
++    return arr.slice().sort((a: Note, b: Note): number => {
++      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
++      let av: string = '';
++      let bv: string = '';
++      if (key === SortKey.Title) {
++        av = a.title.toLocaleLowerCase();
++        bv = b.title.toLocaleLowerCase();
++      } else if (key === SortKey.Created) {
++        av = a.createdText;
++        bv = b.createdText;
++      } else {
++        av = a.modifiedText;
++        bv = b.modifiedText;
++      }
++      const compared: number = av < bv ? -1 : (av > bv ? 1 : 0);
++      return dir === SortDir.Asc ? compared : -compared;
++    });
+   }
+ 
+   createNote(): Note {
+@@ -417,14 +435,24 @@ export class AppState {
+     return n;
+   }
+ 
+-  // Public shell action entry points intentionally leave note data unchanged.
+-  updateNote(_id: number, _mut: (n: Note) => void): void { this.bumpVersion(); }
+-  togglePinned(_id: number): void { this.bumpVersion(); }
+-  toggleHidden(_id: number): void { this.bumpVersion(); }
++  updateNote(id: number, mut: (n: Note) => void): void {
++    const note: Note | null = this.noteById(id);
++    if (note !== null) mut(note as Note);
++    this.bumpVersion();
++  }
++  togglePinned(id: number): void {
++    this.updateNote(id, (n: Note): void => { n.isPinned = !n.isPinned; });
++  }
++  toggleHidden(id: number): void {
++    this.updateNote(id, (n: Note): void => { n.hidden = n.hidden !== true; });
++  }
+   toggleLocalOnly(_id: number): void { this.bumpVersion(); }
+   toggleMarkdown(_id: number): void { this.bumpVersion(); }
+   setNoteColor(_id: number, _color: NoteColor): void { this.bumpVersion(); }
+-  setNoteTitle(_id: number, _title: string): void { this.bumpVersion(); }
++  setNoteTitle(id: number, title: string): void {
++    const note: Note | null = this.noteById(id);
++    if (note !== null) (note as Note).title = title;
++  }
+   setNoteContent(_id: number, _content: string): void { this.bumpVersion(); }
+   setNoteNotebook(_id: number, _name: string | null): void { this.bumpVersion(); }
+   toggleNoteTag(_id: number, _tagName: string): void { this.bumpVersion(); }
+@@ -435,24 +463,60 @@ export class AppState {
+   addTaskAt(_id: number, _position: number, _content: string): void { this.bumpVersion(); }
+   setTaskContent(_id: number, _index: number, _content: string): void { this.bumpVersion(); }
+   removeTask(_id: number, _index: number): void { this.bumpVersion(); }
+-  toggleTask(_id: number, _index: number): void { this.bumpVersion(); }
++  toggleTask(id: number, index: number): void {
++    this.updateNote(id, (n: Note): void => {
++      if (index < 0 || index >= n.tasks.length) return;
++      n.tasks = n.tasks.map((task: Task, taskIndex: number): Task => {
++        const copy: Task = { content: task.content, done: task.done };
++        if (taskIndex === index) copy.done = !copy.done;
++        return copy;
++      });
++    });
++  }
+ 
+   archiveSelected(): string {
+-    this.clearSelection();
+-    this.refreshAfterAction();
++    const ids: number[] = this.selectedIds.slice();
++    for (let i = 0; i < ids.length; i++) {
++      const note: Note | null = this.noteById(ids[i]);
++      if (note !== null) {
++        (note as Note).archived = true;
++        (note as Note).deleted = false;
++        (note as Note).isPinned = false;
++      }
++    }
++    this.selectedIds = [];
++    this.refreshAfterAction('Archived');
+     return this.toast;
+   }
+ 
+   unarchiveSelected(): string {
+-    this.clearSelection();
+-    this.refreshAfterAction();
++    const ids: number[] = this.selectedIds.slice();
++    for (let i = 0; i < ids.length; i++) {
++      const note: Note | null = this.noteById(ids[i]);
++      if (note !== null) (note as Note).archived = false;
++    }
++    this.selectedIds = [];
++    this.refreshAfterAction('Unarchived');
+     return this.toast;
+   }
+ 
+   // Returns 'moved-to-bin' or 'deleted-permanently' depending on deletionTime.
+   deleteSelected(): string {
+-    this.clearSelection();
+-    this.refreshAfterAction();
++    const ids: number[] = this.selectedIds.slice();
++    for (let i = 0; i < ids.length; i++) {
++      const note: Note | null = this.noteById(ids[i]);
++      if (note === null) continue;
++      if (this.prefs.deletionTime === DeletionTime.Instantly) {
++        const index: number = this.notes.indexOf(note as Note);
++        if (index >= 0) this.notes.splice(index, 1);
++      } else {
++        (note as Note).deleted = true;
++        (note as Note).archived = false;
++        (note as Note).isPinned = false;
++      }
++    }
++    this.selectedIds = [];
++    this.refreshAfterAction(this.prefs.deletionTime === DeletionTime.Instantly ? 'Deleted permanently' : 'Moved to Deleted');
+     return this.toast;
+   }
+ 
+@@ -473,8 +537,21 @@ export class AppState {
+   }
+ 
+   duplicateSelected(): string {
+-    this.clearSelection();
+-    this.refreshAfterAction();
++    const ids: number[] = this.selectedIds.slice();
++    for (let i = 0; i < ids.length; i++) {
++      const source: Note | null = this.noteById(ids[i]);
++      if (source === null) continue;
++      const copy: Note = cloneNote(source as Note);
++      copy.id = this.nextId++;
++      copy.title = copy.title + ' (copy)';
++      copy.isPinned = false;
++      copy.archived = false;
++      copy.deleted = false;
++      copy.hidden = false;
++      this.notes.push(copy);
++    }
++    this.selectedIds = [];
++    this.refreshAfterAction('Duplicated');
+     return this.toast;
+   }
+ 

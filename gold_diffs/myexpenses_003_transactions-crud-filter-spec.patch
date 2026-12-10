@@ -1,0 +1,194 @@
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index f613b83..2339b3e 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -47,10 +47,12 @@ export interface PlannedRecord {
+ 
+ const DEFAULT_ACCOUNT: AccountRecord = { name: 'Budget Book', currency: 'USD', balance: '0.00' };
+ const ACCOUNTS_STORAGE_KEY: string = 'myexpenses.accounts.v1';
++const TRANSACTIONS_STORAGE_KEY: string = 'myexpenses.transactions.v1';
+ const ACTIVE_ACCOUNT_STORAGE_KEY: string = 'myexpenses.activeAccount.v1';
+ const ONBOARDING_COMPLETE_KEY: string = 'onboardingComplete';
+ 
+ PersistentStorage.persistProp(ACCOUNTS_STORAGE_KEY, '');
++PersistentStorage.persistProp(TRANSACTIONS_STORAGE_KEY, '');
+ PersistentStorage.persistProp(ACTIVE_ACCOUNT_STORAGE_KEY, '');
+ PersistentStorage.persistProp(ONBOARDING_COMPLETE_KEY, false);
+ 
+@@ -88,6 +90,10 @@ export class MyExpensesStore {
+   deletedTransaction: TransactionRecord | null = null;
+ 
+   constructor() {
++    this.restoreAccountState();
++    if (AppStorage.get<boolean>(ONBOARDING_COMPLETE_KEY) === true && this.accounts.length > 0) {
++      this.route = 'home';
++    }
+   }
+ 
+   resetToProfile(name: string, requestedSurface: string = ''): void {
+@@ -352,45 +358,125 @@ export class MyExpensesStore {
+   }
+ 
+   getActiveTransactions(): TransactionRecord[] {
+-    return this.transactions;
++    const result: TransactionRecord[] = [];
++    const query: string = this.transactionFilterQuery.trim().toLowerCase();
++    for (let i = 0; i < this.transactions.length; i++) {
++      const item: TransactionRecord = this.transactions[i];
++      const searchable: string = `${item.title} ${item.payee} ${item.category} ${item.method} ${item.tags.join(' ')}`.toLowerCase();
++      if (item.account === this.activeAccountName && (query.length === 0 || searchable.includes(query))) {
++        result.push(item);
++      }
++    }
++    return result;
+   }
+ 
+   openNewTransaction(): void {
++    this.selectedTransactionId = '';
++    this.transactionDraftPayee = '';
+     this.route = 'transaction_create';
++    console.info(`[TDD003] route=transaction_create account=${this.activeAccountName}`);
+   }
+ 
+   editTransaction(id: string): void {
++    this.selectedTransactionId = id;
++    this.transactionDraftPayee = '';
++    for (let i = 0; i < this.transactions.length; i++) {
++      if (this.transactions[i].id === id) {
++        this.transactionDraftPayee = this.transactions[i].payee;
++        break;
++      }
++    }
+     this.route = 'transaction_edit';
++    console.info(`[TDD003] route=transaction_edit selectedId=${id} draft=${this.transactionDraftPayee}`);
+   }
+ 
+   setTransactionDraftPayee(value: string): void {
++    this.transactionDraftPayee = value;
++    console.info(`[TDD003] draftPayee=${value} selectedId=${this.selectedTransactionId}`);
+   }
+ 
+   deleteTransaction(): void {
++    const active: TransactionRecord[] = this.getActiveTransactions();
++    this.selectedTransactionId = active.length > 0 ? active[0].id : '';
+     this.route = 'transaction_delete_confirmation';
++    console.info(`[TDD003] route=transaction_delete_confirmation selectedId=${this.selectedTransactionId}`);
+   }
+ 
+   searchTransactions(): void {
+     this.route = 'transaction_filter';
++    console.info(`[TDD003] route=transaction_filter query=${this.transactionFilterQuery}`);
+   }
+ 
+   setTransactionFilterQuery(value: string): void {
++    this.transactionFilterQuery = value;
++    console.info(`[TDD003] filterDraft=${value}`);
+   }
+ 
+   saveTransactionForm(): void {
++    const payee: string = this.transactionDraftPayee.trim();
++    if (payee.length === 0) {
++      return;
++    }
++    if (this.selectedTransactionId.length > 0) {
++      for (let i = 0; i < this.transactions.length; i++) {
++        if (this.transactions[i].id === this.selectedTransactionId) {
++          const current: TransactionRecord = this.transactions[i];
++          this.transactions[i] = {
++            id: current.id, title: payee, account: current.account, type: current.type,
++            amount: current.amount, category: current.category, payee: payee,
++            method: current.method, tags: current.tags.slice(), date: current.date
++          };
++          break;
++        }
++      }
++    } else {
++      const id: string = `txn-local-${Date.now()}`;
++      this.transactions.push({
++        id: id, title: payee, account: this.activeAccountName, type: 'expense', amount: '-5.00',
++        category: 'Uncategorized', payee: payee, method: 'Cash', tags: []
++      });
++      this.selectedTransactionId = id;
++    }
+     this.route = 'transactions';
++    this.signalLabels = [];
++    this.transactionFilterQuery = '';
++    this.persistAccountState();
++    console.info(`[TDD003] save selectedId=${this.selectedTransactionId} payee=${payee} count=${this.transactions.length}`);
+   }
+ 
+   applyDeleteTransaction(): void {
++    this.deletedTransaction = null;
++    const remaining: TransactionRecord[] = [];
++    for (let i = 0; i < this.transactions.length; i++) {
++      if (this.transactions[i].id === this.selectedTransactionId) {
++        this.deletedTransaction = this.transactions[i];
++      } else {
++        remaining.push(this.transactions[i]);
++      }
++    }
++    this.transactions = remaining;
+     this.route = 'transactions';
++    this.signalLabels = this.deletedTransaction === null ? [] : ['Undo'];
++    this.persistAccountState();
++    console.info(`[TDD003] delete selectedId=${this.selectedTransactionId} remaining=${this.transactions.length}`);
+   }
+ 
+   undoDeleteTransaction(): void {
++    if (this.deletedTransaction !== null) {
++      this.transactions.push(this.deletedTransaction);
++      this.selectedTransactionId = this.deletedTransaction.id;
++      this.deletedTransaction = null;
++      this.persistAccountState();
++    }
+     this.route = 'transactions';
++    this.signalLabels = [];
++    console.info(`[TDD003] undo selectedId=${this.selectedTransactionId} count=${this.transactions.length}`);
+   }
+ 
+   applyTransactionFilter(): void {
+     this.route = 'transactions';
++    this.signalLabels = [];
++    console.info(`[TDD003] applyFilter query=${this.transactionFilterQuery}`);
+   }
+ 
+   linkTransfer(): void {
+@@ -495,9 +581,38 @@ export class MyExpensesStore {
+ 
+   private persistAccountState(): void {
+     AppStorage.set(ACCOUNTS_STORAGE_KEY, JSON.stringify(this.accounts));
++    AppStorage.set(TRANSACTIONS_STORAGE_KEY, JSON.stringify(this.transactions));
+     AppStorage.set(ACTIVE_ACCOUNT_STORAGE_KEY, this.activeAccountName);
+   }
+ 
++  private restoreAccountState(): void {
++    const accountsJson: string = AppStorage.get<string>(ACCOUNTS_STORAGE_KEY) || '';
++    const transactionsJson: string = AppStorage.get<string>(TRANSACTIONS_STORAGE_KEY) || '';
++    const activeName: string = AppStorage.get<string>(ACTIVE_ACCOUNT_STORAGE_KEY) || '';
++    if (accountsJson.length === 0) {
++      return;
++    }
++    try {
++      const restoredAccounts: AccountRecord[] = JSON.parse(accountsJson) as AccountRecord[];
++      const restoredTransactions: TransactionRecord[] = transactionsJson.length > 0 ?
++        JSON.parse(transactionsJson) as TransactionRecord[] : [];
++      if (restoredAccounts.length > 0) {
++        this.accounts = restoredAccounts;
++        this.transactions = restoredTransactions;
++        this.activeAccountName = restoredAccounts[0].name;
++        for (let i = 0; i < restoredAccounts.length; i++) {
++          if (restoredAccounts[i].name === activeName) {
++            this.activeAccountName = activeName;
++            break;
++          }
++        }
++      }
++    } catch (err) {
++      this.accounts = [];
++      this.transactions = [];
++    }
++  }
++
+   private normalizeProfile(name: string): string {
+     if (name.length === 0) {
+       return 'onboarding_preferences';

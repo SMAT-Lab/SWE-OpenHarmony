@@ -1,0 +1,36 @@
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index 4373f63367ecf93d1501507c074a7296425207c0..12fb49e8599d7abb80c047d132d99a522707d48e 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -645,10 +645,31 @@ export class MyExpensesStore {
+   }
+ 
+   saveTemplate(): void {
++    for (let i = 0; i < this.templates.length; i++) {
++      const template: TemplateRecord = this.templates[i];
++      if (template.id === this.selectedTemplateId) {
++        this.templates[i] = {
++          id: template.id, title: template.title, amount: this.templateDraftAmount,
++          defaultAction: template.defaultAction
++        };
++        break;
++      }
++    }
++    this.persistTemplatePlannerState();
+     this.route = 'templates';
+   }
+ 
+   completePlannedTransaction(): void {
++    for (let i = 0; i < this.planned.length; i++) {
++      const item: PlannedRecord = this.planned[i];
++      if (item.id === this.selectedPlannedId) {
++        this.planned[i] = {
++          id: item.id, title: item.title, status: 'completed', templateId: item.templateId, template: item.template
++        };
++        break;
++      }
++    }
++    this.persistTemplatePlannerState();
+     this.route = 'templates';
+   }
+ 

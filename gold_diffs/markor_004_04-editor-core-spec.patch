@@ -1,0 +1,180 @@
+diff --git a/entry/src/main/ets/model/AppModel.ets b/entry/src/main/ets/model/AppModel.ets
+index 41102f3a75cdeb21bd44389b6422eb2261a119c6..e30c61788ea865879524c92369fb46e95511cf99 100644
+--- a/entry/src/main/ets/model/AppModel.ets
++++ b/entry/src/main/ets/model/AppModel.ets
+@@ -140,7 +140,18 @@ export function saveNotebookState(entries: FsEntry[], contents: Record<string, s
+   notebookPreferences.flushSync();
+ }
+ 
+-export function saveEditorState(_formats: Record<string, string>, _wraps: Record<string, boolean>): void {
++export function saveEditorState(formats: Record<string, string>, wraps: Record<string, boolean>): void {
++  if (notebookPreferences === undefined) {
++    return;
++  }
++  notebookPreferences.putSync(SK.EDITOR_FORMATS, JSON.stringify(formats));
++  notebookPreferences.putSync(SK.EDITOR_WRAPS, JSON.stringify(wraps));
++  notebookPreferences.flushSync();
++  hilog.info(TRACE_DOMAIN, 'markor-editor-core',
++    'TRACE state write formats=%{public}s wraps=%{public}s readFormats=%{public}s readWraps=%{public}s',
++    JSON.stringify(formats), JSON.stringify(wraps),
++    `${notebookPreferences.getSync(SK.EDITOR_FORMATS, '{}')}`,
++    `${notebookPreferences.getSync(SK.EDITOR_WRAPS, '{}')}`);
+ }
+ 
+ export function saveStartTab(startTab: number): void {
+@@ -222,8 +233,12 @@ export function seedDefault(): void {
+   AppStorage.setOrCreate<string>(SK.EDITOR_TITLE, 'sample.md');
+   AppStorage.setOrCreate<string>(SK.EDITOR_PATH, 'sample.md');
+   AppStorage.setOrCreate<string>(SK.EDITOR_FORMAT, 'Markdown');
+-  AppStorage.setOrCreate<Record<string, string>>(SK.EDITOR_FORMATS, {});
+-  AppStorage.setOrCreate<Record<string, boolean>>(SK.EDITOR_WRAPS, {});
++  const savedFormats: string = readNotebookPreference(SK.EDITOR_FORMATS, '{}');
++  const savedWraps: string = readNotebookPreference(SK.EDITOR_WRAPS, '{}');
++  AppStorage.setOrCreate<Record<string, string>>(SK.EDITOR_FORMATS, JSON.parse(savedFormats) as Record<string, string>);
++  AppStorage.setOrCreate<Record<string, boolean>>(SK.EDITOR_WRAPS, JSON.parse(savedWraps) as Record<string, boolean>);
++  hilog.info(TRACE_DOMAIN, 'markor-editor-core',
++    'TRACE state read formats=%{public}s wraps=%{public}s', savedFormats, savedWraps);
+   const persistedStartTabText: string = readNotebookPreference(SK.START_TAB, `${TAB.NOTEBOOK}`);
+   const persistedStartTab: number = Number(persistedStartTabText);
+   const existingStartTab: number | undefined = AppStorage.get<number>(SK.START_TAB);
+diff --git a/entry/src/main/ets/pages/EditorPage.ets b/entry/src/main/ets/pages/EditorPage.ets
+index 396c3f5cd068cad3a7bd35ea8e3b6d790c0c549d..230aa4547f3c9e75450818e4f7c10b1466a2e816 100644
+--- a/entry/src/main/ets/pages/EditorPage.ets
++++ b/entry/src/main/ets/pages/EditorPage.ets
+@@ -8,8 +8,12 @@
+  * `editor_format_submenu` and `editor_*` ui_info page ids.
+  */
+ import {
+-  FsEntry, SK, SEED_TODO_EXTRA_CONTEXTS, SEED_TODO_PROJECTS
++  FsEntry, SK, SEED_TODO_EXTRA_CONTEXTS, SEED_TODO_PROJECTS, saveEditorState, saveNotebookState
+ } from '../model/AppModel';
++import { hilog } from '@kit.PerformanceAnalysisKit';
++
++const EDITOR_TRACE_DOMAIN: number = 0x0000;
++const EDITOR_TRACE_TAG: string = 'markor-editor-core';
+ 
+ @Entry
+ @Component
+@@ -41,16 +45,47 @@ struct EditorPage {
+   @State private autoFormat: boolean = true;
+ 
+   aboutToAppear(): void {
++    this.format = this.formats[this.path] ?? this.format;
++    this.wordWrap = this.wraps[this.path] ?? true;
++    hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++      'TRACE open path=%{public}s format=%{public}s wrap=%{public}s bytes=%{public}d',
++      this.path, this.format, `${this.wordWrap}`, this.body.length);
+   }
+ 
+   private persistEditorState(): void {
++    this.formats[this.path] = this.format;
++    this.wraps[this.path] = this.wordWrap;
++    AppStorage.set<Record<string, string>>(SK.EDITOR_FORMATS, this.formats);
++    AppStorage.set<Record<string, boolean>>(SK.EDITOR_WRAPS, this.wraps);
++    saveEditorState(this.formats, this.wraps);
+   }
+ 
+   private saveDocument(): void {
++    const updatedContents: Record<string, string> = {};
++    Object.keys(this.fileContents).forEach((key: string) => { updatedContents[key] = this.fileContents[key]; });
++    updatedContents[this.path] = this.body;
++    this.fileContents = updatedContents;
++    saveNotebookState(this.entries, this.fileContents, this.favourites);
++    hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++      'TRACE save path=%{public}s bytes=%{public}d persisted=%{public}s',
++      this.path, this.body.length, updatedContents[this.path]);
+   }
+ 
+   private matchCount(): number {
+-    return 0;
++    if (this.searchText.length === 0) {
++      return 0;
++    }
++    let count: number = 0;
++    let offset: number = 0;
++    while (offset <= this.body.length - this.searchText.length) {
++      const found: number = this.body.indexOf(this.searchText, offset);
++      if (found < 0) {
++        break;
++      }
++      count++;
++      offset = found + this.searchText.length;
++    }
++    return count;
+   }
+ 
+   private mdActions(): Array<[string, Resource, string]> {
+@@ -91,7 +126,7 @@ struct EditorPage {
+   }
+ 
+   private actions(): Array<[string, Resource, string]> {
+-    return this.mdActions();
++    return this.format === 'To-Do' ? this.todoActions() : this.mdActions();
+   }
+ 
+   private openTodoAction(key: string): void {
+@@ -125,6 +160,9 @@ struct EditorPage {
+   }
+ 
+   private toolbarClick(key: string): void {
++    hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++      'TRACE toolbar path=%{public}s action=%{public}s bytes=%{public}d format=%{public}s wrap=%{public}s',
++      this.path, key, this.body.length, this.format, `${this.wordWrap}`);
+     if (key === 'action_save') {
+       this.saveDocument();
+     } else if (key === 'action_preview') {
+@@ -227,8 +265,11 @@ struct EditorPage {
+           Row() {
+             Text('Wrap words').fontSize(15).layoutWeight(1)
+             Checkbox().select(this.wordWrap).key('action_wrap_words')
+-              .onChange((_v: boolean) => {
++              .onChange((v: boolean) => {
++                this.wordWrap = v;
+                 this.persistEditorState();
++                hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++                  'TRACE wrap write path=%{public}s value=%{public}s', this.path, `${v}`);
+               })
+           }.width('100%').padding(14)
+           Row() {
+@@ -268,7 +309,11 @@ struct EditorPage {
+                   .key(this.formatKey(f))
+                   .onChange((c: boolean) => {
+                     if (c) {
++                      this.format = f;
+                       this.persistEditorState();
++                      hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++                        'TRACE format selected path=%{public}s requested=%{public}s current=%{public}s actions=%{public}s',
++                        this.path, f, this.format, this.actions().map((action: [string, Resource, string]) => action[0]).join(','));
+                       this.showFormatRadio = false;
+                     }
+                   })
+@@ -310,6 +355,9 @@ struct EditorPage {
+               .id('editor_search_input')
+               .onChange((value: string) => {
+                 this.searchText = value;
++                hilog.info(EDITOR_TRACE_DOMAIN, EDITOR_TRACE_TAG,
++                  'TRACE search path=%{public}s query=%{public}s count=%{public}d bytes=%{public}d',
++                  this.path, value, this.matchCount(), this.body.length);
+               })
+               .layoutWeight(1).fontSize(14)
+             Button('Replace').backgroundColor('#FFFFFF').fontColor('#1976D2').fontSize(13)
+diff --git a/entry/src/main/ets/pages/MainPage.ets b/entry/src/main/ets/pages/MainPage.ets
+index 4e709fae800fcab77c1ebe27de927081c2496fd8..ff8d1b8e7723c22d50575fd29ca04c0acc41c3a2 100644
+--- a/entry/src/main/ets/pages/MainPage.ets
++++ b/entry/src/main/ets/pages/MainPage.ets
+@@ -190,10 +190,14 @@ struct MainPage {
+   }
+ 
+   private openFile(entry: FsEntry): void {
++    const formats: Record<string, string> = AppStorage.get<Record<string, string>>(SK.EDITOR_FORMATS) ?? {};
+     AppStorage.set<string>(SK.EDITOR_PATH, entry.path);
+     AppStorage.set<string>(SK.EDITOR_TITLE, entry.name);
+     AppStorage.set<string>(SK.EDITOR_TEXT, this.fileContents[entry.path] ?? '');
+-    AppStorage.set<string>(SK.EDITOR_FORMAT, entry.name.endsWith('.todo.txt') ? 'To-Do' : 'Markdown');
++    AppStorage.set<string>(
++      SK.EDITOR_FORMAT,
++      formats[entry.path] ?? (entry.name.endsWith('.todo.txt') ? 'To-Do' : 'Markdown'),
++    );
+     AppStorage.set<string>(SK.CUR_ROUTE, ROUTE.EDITOR);
+     router.pushUrl({ url: ROUTE.EDITOR });
+   }

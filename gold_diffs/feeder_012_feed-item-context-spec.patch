@@ -1,0 +1,82 @@
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 6f4b276..28a8a4b 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -724,10 +724,12 @@ struct FeedList {
+ 
+         this.OverflowItem('Import feeds from OPML', () => {
+           this.overflowVisible = false
++          this.opmlUnavailableAction = 'Import feeds from OPML'
+         })
+ 
+         this.OverflowItem('Export feeds to OPML', () => {
+           this.overflowVisible = false
++          this.opmlUnavailableAction = 'Export feeds to OPML'
+         })
+ 
+         this.OverflowItem('Settings', () => {
+@@ -944,30 +946,43 @@ struct FeedList {
+ 
+   @Builder
+   OpmlUnavailableDialog() {
+-    Column() {
+-      Text(this.opmlUnavailableAction)
+-        .fontSize(20)
+-        .fontWeight(FontWeight.Medium)
+-        .margin({ bottom: 16 })
++    Stack({ alignContent: Alignment.Center }) {
++      // Keep the fallback in-app: no picker is launched and no repository state is
++      // touched when the benchmark platform cannot provide one.
++      Column()
++        .width('100%')
++        .height('100%')
++        .backgroundColor('#66000000')
+ 
+-      Text('OPML import and export are unavailable in this UI shell.')
+-        .fontSize(14)
+-        .fontColor('#757575')
+-        .margin({ bottom: 24 })
++      Column() {
++        Text(this.opmlUnavailableAction)
++          .fontSize(20)
++          .fontWeight(FontWeight.Medium)
++          .margin({ bottom: 16 })
+ 
+-      Button('Close')
+-        .fontSize(14)
+-        .fontColor($r('app.color.primary'))
+-        .backgroundColor(Color.Transparent)
+-        .onClick(() => {
+-          this.opmlUnavailableAction = ''
+-        })
++        Text('OPML import and export are unavailable in this UI shell.')
++          .fontSize(14)
++          .fontColor('#757575')
++          .key('opml_unavailable_status')
++          .margin({ bottom: 24 })
++
++        Button('Close')
++          .fontSize(14)
++          .fontColor($r('app.color.primary'))
++          .backgroundColor(Color.Transparent)
++          .key('opml_unavailable_close')
++          .onClick(() => {
++            this.opmlUnavailableAction = ''
++          })
++      }
++      .width('80%')
++      .padding(24)
++      .backgroundColor('#ffffff')
++      .borderRadius(16)
++      .shadow({ radius: 16, color: '#33000000' })
+     }
+-    .width('80%')
+-    .padding(24)
+-    .backgroundColor('#ffffff')
+-    .borderRadius(16)
+-    .shadow({ radius: 16, color: '#33000000' })
++    .width('100%')
++    .height('100%')
+     .zIndex(300)
+   }
+ 

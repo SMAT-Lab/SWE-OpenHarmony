@@ -1,0 +1,176 @@
+diff --git a/entry/src/main/ets/common/AppRouter.ets b/entry/src/main/ets/common/AppRouter.ets
+index 5de8fa4aca147a944a29699accfede8e852a4737..e2b5f14d9b52c5bf13be7cdc06be91c30e6168fa 100644
+--- a/entry/src/main/ets/common/AppRouter.ets
++++ b/entry/src/main/ets/common/AppRouter.ets
+@@ -46,4 +46,8 @@ export class AppRouter {
+   static back(): void {
+     router.back()
+   }
++
++  static backToHabitList(): void {
++    router.replaceUrl({ url: 'pages/Index' })
++  }
+ }
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158be07f21a47b92e6c328382c0fb27293dac..3a09c2510784e1d3cbd3bba888aa436f01b40d7f 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -6,6 +6,7 @@
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
++import { preferences } from '@kit.ArkData'
+ 
+ // Entry record type
+ export interface EntryRecord {
+@@ -89,11 +90,20 @@ export class HabitDatabase {
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
++  private businessPrefs: preferences.Preferences | null = null
+ 
+   async init(context: Context): Promise<void> {
+-    // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.businessPrefs = await preferences.getPreferences(context, 'uhabits_detail_business')
++    const storedHabits = await this.businessPrefs.get('habits', '') as string
++    const storedEntries = await this.businessPrefs.get('entries', '') as string
++    if (storedHabits.length > 0) {
++      this.habits = JSON.parse(storedHabits) as HabitData[]
++    }
++    if (storedEntries.length > 0) {
++      this.entries = JSON.parse(storedEntries) as EntryRecord[]
++    }
+     this.resetIds()
+   }
+ 
+@@ -138,7 +148,13 @@ export class HabitDatabase {
+       }
+       return 0
+     }
+-    // @feature:SPEC-DB — Pretend to update but don't persist changes
++    for (let i = 0; i < this.habits.length; i++) {
++      if (this.habits[i].id === habit.id) {
++        this.habits[i] = JSON.parse(JSON.stringify(habit)) as HabitData
++        await this.persistBusinessState()
++        return 1
++      }
++    }
+     return 0
+   }
+ 
+@@ -149,8 +165,11 @@ export class HabitDatabase {
+       this.entries = this.entries.filter((e: EntryRecord) => e.habitId !== habitId)
+       return before - this.habits.length
+     }
+-    // @feature:SPEC-DB — Pretend to delete but don't actually remove
+-    return 0
++    const before = this.habits.length
++    this.habits = this.habits.filter((h: HabitData) => h.id !== habitId)
++    this.entries = this.entries.filter((e: EntryRecord) => e.habitId !== habitId)
++    await this.persistBusinessState()
++    return before - this.habits.length
+   }
+ 
+   async deleteHabits(habitIds: number[]): Promise<void> {
+@@ -264,7 +283,18 @@ export class HabitDatabase {
+       this.refreshHabitTodayValue(habitId, timestamp, value)
+       return
+     }
+-    // @feature:SPEC-DB — Pretend to write but don't persist
++    for (const entry of this.entries) {
++      if (entry.habitId === habitId && entry.timestamp === timestamp) {
++        entry.value = value
++        entry.notes = notes
++        this.refreshHabitTodayValue(habitId, timestamp, value)
++        await this.persistBusinessState()
++        return
++      }
++    }
++    this.entries.push({ id: this.nextEntryId++, habitId, timestamp, value, notes })
++    this.refreshHabitTodayValue(habitId, timestamp, value)
++    await this.persistBusinessState()
+   }
+ 
+   async getEntries(habitId: number, fromTimestamp: number, toTimestamp: number): Promise<EntryRecord[]> {
+@@ -339,6 +369,15 @@ export class HabitDatabase {
+     }
+   }
+ 
++  private async persistBusinessState(): Promise<void> {
++    if (this.businessPrefs === null) {
++      return
++    }
++    await this.businessPrefs.put('habits', JSON.stringify(this.habits))
++    await this.businessPrefs.put('entries', JSON.stringify(this.entries))
++    await this.businessPrefs.flush()
++  }
++
+   private resetIds(): void {
+     let maxHabitId = 0
+     for (const habit of this.habits) {
+diff --git a/entry/src/main/ets/pages/EditHabitPage.ets b/entry/src/main/ets/pages/EditHabitPage.ets
+index 1ecb3814d28e0484265ff48ad0c275f3098575fc..8650bb2fcd45c71399c766086ce1c6bfc3c09fc7 100644
+--- a/entry/src/main/ets/pages/EditHabitPage.ets
++++ b/entry/src/main/ets/pages/EditHabitPage.ets
+@@ -189,7 +189,7 @@ struct EditHabitPage {
+         const rows = await db.updateHabit(existingHabit)
+         if (rows > 0) {
+           promptAction.showToast({ message: 'Habit changed' })
+-          AppRouter.back()
++          AppRouter.backToHabitList()
+         }
+       }
+     }
+diff --git a/entry/src/main/ets/pages/ShowHabitPage.ets b/entry/src/main/ets/pages/ShowHabitPage.ets
+index 1220e6a93cd3fc028fd46e7b85eb8a620831e0c3..a7b9ba8d2027a7ecb1d3dad5acc2a802a5cac792 100644
+--- a/entry/src/main/ets/pages/ShowHabitPage.ets
++++ b/entry/src/main/ets/pages/ShowHabitPage.ets
+@@ -24,6 +24,8 @@ struct HistoryEditorDialog {
+   onEntriesChanged?: () => void
+ 
+   async aboutToAppear(): Promise<void> {
++    this.habitId = AppStorage.get<number>('history_editor_habit_id') || 0
++    this.isNumerical = AppStorage.get<boolean>('history_editor_is_numerical') || false
+     const today = TimestampUtils.today()
+     this.currentMonth = today
+     await this.loadEntries()
+@@ -197,8 +199,8 @@ struct ShowHabitPage {
+ 
+   private historyEditorController: CustomDialogController = new CustomDialogController({
+     builder: HistoryEditorDialog({
+-      habitId: this.habitId,
+-      isNumerical: this.isNumerical,
++      habitId: AppStorage.get<number>('history_editor_habit_id') || 0,
++      isNumerical: AppStorage.get<boolean>('history_editor_is_numerical') || false,
+       onEntriesChanged: () => {
+         this.loadHabitData()
+       }
+@@ -231,6 +233,8 @@ struct ShowHabitPage {
+       this.habitName = habit.name
+       this.colorIndex = habit.color
+       this.isNumerical = habit.type === HabitType.NUMERICAL
++      this.habitQuestion = habit.question
++      this.habitDescription = habit.description
+       this.habitFreqNum = habit.freqNum
+       this.habitFreqDen = habit.freqDen
+       this.habitArchived = habit.archived
+@@ -416,7 +420,7 @@ struct ShowHabitPage {
+                     action: async () => {
+                       const db = getHabitDatabase()
+                       await db.deleteHabit(this.habitId)
+-                      AppRouter.back()
++                      AppRouter.backToHabitList()
+                     }
+                   }
+                 ]
+@@ -642,6 +646,8 @@ struct ShowHabitPage {
+             }
+             .padding({ top: 8, bottom: 4 })
+             .onClick(() => {
++              AppStorage.setOrCreate('history_editor_habit_id', this.habitId)
++              AppStorage.setOrCreate('history_editor_is_numerical', this.isNumerical)
+               this.historyEditorController.open()
+             })
+           }

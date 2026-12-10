@@ -1,0 +1,112 @@
+diff --git a/entry/src/main/ets/model/MyExpensesStore.ets b/entry/src/main/ets/model/MyExpensesStore.ets
+index 5f6da94..fea5360 100644
+--- a/entry/src/main/ets/model/MyExpensesStore.ets
++++ b/entry/src/main/ets/model/MyExpensesStore.ets
+@@ -88,6 +88,7 @@ export class MyExpensesStore {
+   selectedTransactionId: string = '';
+   selectedTransactionIds: string[] = [];
+   selectedMasterDataType: string = '';
++  pendingTransactionTag: string = '';
+   transactionDraftPayee: string = '';
+   transactionFilterQuery: string = '';
+   deletedTransaction: TransactionRecord | null = null;
+@@ -129,6 +130,7 @@ export class MyExpensesStore {
+     this.selectedTransactionId = '';
+     this.selectedTransactionIds = [];
+     this.selectedMasterDataType = '';
++    this.pendingTransactionTag = '';
+     this.transactionDraftPayee = '';
+     this.transactionFilterQuery = '';
+     this.deletedTransaction = null;
+@@ -387,6 +389,7 @@ export class MyExpensesStore {
+ 
+   editTransaction(id: string): void {
+     this.selectedTransactionId = id;
++    this.pendingTransactionTag = '';
+     this.transactionDraftPayee = '';
+     for (let i = 0; i < this.transactions.length; i++) {
+       if (this.transactions[i].id === id) {
+@@ -429,10 +432,14 @@ export class MyExpensesStore {
+       for (let i = 0; i < this.transactions.length; i++) {
+         if (this.transactions[i].id === this.selectedTransactionId) {
+           const current: TransactionRecord = this.transactions[i];
++          const savedTags: string[] = current.tags.slice();
++          if (this.pendingTransactionTag.length > 0 && savedTags.indexOf(this.pendingTransactionTag) < 0) {
++            savedTags.push(this.pendingTransactionTag);
++          }
+           this.transactions[i] = {
+             id: current.id, title: payee, account: current.account, type: current.type,
+             amount: current.amount, category: current.category, payee: payee,
+-            method: current.method, tags: current.tags.slice(), date: current.date
++            method: current.method, tags: savedTags, date: current.date
+           };
+           break;
+         }
+@@ -449,6 +456,7 @@ export class MyExpensesStore {
+     this.signalLabels = [];
+     this.transactionFilterQuery = '';
+     this.persistAccountState();
++    this.pendingTransactionTag = '';
+     console.info(`[TDD003] save selectedId=${this.selectedTransactionId} payee=${payee} count=${this.transactions.length}`);
+   }
+ 
+@@ -514,11 +522,25 @@ export class MyExpensesStore {
+     if (this.route !== 'transaction_edit' && this.route !== 'transaction_create') {
+       this.selectedTransactionId = 'txn-out';
+     }
++    this.pendingTransactionTag = '';
+     this.route = 'transaction_tags';
+   }
+ 
+   selectTransactionTag(tag: string): void {
+-    this.route = this.profileName === 'transaction_mapping' ? 'transactions' : 'transaction_edit';
++    const selected: TransactionRecord | null = this.transactionById(this.selectedTransactionId);
++    if (selected === null) {
++      return;
++    }
++    if (this.profileName === 'transaction_mapping') {
++      if (selected.tags.indexOf(tag) < 0) {
++        selected.tags.push(tag);
++      }
++      this.persistAccountState();
++      this.route = 'transactions';
++    } else {
++      this.pendingTransactionTag = tag;
++      this.route = 'transaction_edit';
++    }
+   }
+ 
+   toggleReimbursableTag(): void {
+@@ -592,7 +614,12 @@ export class MyExpensesStore {
+   }
+ 
+   getSelectedTransactionTags(): string[] {
+-    return [];
++    const selected: TransactionRecord | null = this.transactionById(this.selectedTransactionId);
++    const result: string[] = selected === null ? [] : selected.tags.slice();
++    if (this.pendingTransactionTag.length > 0 && result.indexOf(this.pendingTransactionTag) < 0) {
++      result.push(this.pendingTransactionTag);
++    }
++    return result;
+   }
+ 
+   private transactionById(id: string): TransactionRecord | null {
+@@ -615,7 +642,17 @@ export class MyExpensesStore {
+   }
+ 
+   masterDataRows(kind: string): string[] {
+-    return [];
++    let rows: string[] = [];
++    if (kind === 'Categories') {
++      rows = this.categories.slice();
++    } else if (kind === 'Tags') {
++      rows = this.tags.slice();
++    } else if (kind === 'Payees') {
++      rows = this.payees.slice();
++    } else if (kind === 'Payment methods') {
++      rows = this.paymentMethods.slice();
++    }
++    return rows;
+   }
+ 
+   openBudget(label: string): void {

@@ -1,0 +1,133 @@
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index c325fc1e58109e7fe0d33528c3efd4afc33a4c72..d0eb18a46645ac5cae22c584ce548922482c225f 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -99,7 +99,10 @@ export class HabitDatabase {
+     this.habits = JSON.parse(JSON.stringify(SEEDED_HABITS)) as HabitData[]
+     this.entries = buildSeedEntries()
+     this.statePrefs = await preferences.getPreferences(context, 'uhabits_habit_state')
+-    // Entry persistence is intentionally inert in the benchmark shell.
++    const persistedEntries = await this.statePrefs.get('entries', '') as string
++    if (persistedEntries.length > 0) {
++      this.entries = JSON.parse(persistedEntries) as EntryRecord[]
++    }
+   }
+ 
+   async close(): Promise<void> {
+@@ -191,6 +194,21 @@ export class HabitDatabase {
+   // Entry records
+ 
+   async insertOrUpdateEntry(habitId: number, timestamp: number, value: number, notes: string): Promise<void> {
++    const existing = this.entries.find((entry: EntryRecord) =>
++      entry.habitId === habitId && entry.timestamp === timestamp)
++    if (existing !== undefined) {
++      existing.value = value
++      existing.notes = notes
++    } else {
++      this.entries.push({
++        id: this.nextEntryId++,
++        habitId: habitId,
++        timestamp: timestamp,
++        value: value,
++        notes: notes
++      })
++    }
++    await this.persistEntries()
+   }
+ 
+   async getEntries(habitId: number, fromTimestamp: number, toTimestamp: number): Promise<EntryRecord[]> {
+@@ -214,6 +232,16 @@ export class HabitDatabase {
+   }
+ 
+   async deleteEntry(habitId: number, timestamp: number): Promise<void> {
++    this.entries = this.entries.filter((entry: EntryRecord) =>
++      entry.habitId !== habitId || entry.timestamp !== timestamp)
++    await this.persistEntries()
++  }
++
++  private async persistEntries(): Promise<void> {
++    if (this.statePrefs !== null) {
++      await this.statePrefs.put('entries', JSON.stringify(this.entries))
++      await this.statePrefs.flush()
++    }
+   }
+ 
+   // ── Database maintenance ───────────────────────────────────────────────
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index b9487cdf8c72acd0e6c467f4c61ae5a74f179686..43f0b53c1e99e343f41554e58d0529d8c499bf7d 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -148,7 +148,10 @@ struct Index {
+     }
+ 
+     let filtered = habits
+-    this.allCompletedHidden = false
++    if (this.hideCompleted) {
++      filtered = filtered.filter((habit: HabitData) => !this.isHabitCompleted(habit))
++    }
++    this.allCompletedHidden = habits.length > 0 && filtered.length === 0 && this.hideCompleted
+ 
+     this.habits = []
+     this.habits = filtered
+@@ -201,8 +204,20 @@ struct Index {
+     AppRouter.toEditHabit(0, type, true)
+   }
+ 
+-  private async handleCheckmarkToggle(_habitId: number, _dayIndex: number): Promise<void> {
+-    // Preserve the tappable checkmark cell while leaving short-tap dispatch inert.
++  private async handleCheckmarkToggle(habitId: number, dayIndex: number): Promise<void> {
++    const timestamp = TimestampUtils.daysAgo(dayIndex)
++    if (this.shortToggle) {
++      const db = getHabitDatabase()
++      const current = await db.getEntry(habitId, timestamp)
++      const currentValue = current === null ? 0 : current.value
++      const nextValue = EntryToggle.nextToggleValue(currentValue, this.skipEnabled, this.unknownEnabled)
++      await db.insertOrUpdateEntry(habitId, timestamp, nextValue, current === null ? '' : current.notes)
++      await this.loadHabits()
++      return
++    }
++    this.pendingCheckmarkHabitId = habitId
++    this.pendingCheckmarkDayIndex = dayIndex
++    this.checkmarkDialogController.open()
+   }
+ 
+   private async handleCheckmarkLongPress(habitId: number, dayIndex: number): Promise<void> {
+@@ -212,8 +227,23 @@ struct Index {
+     this.checkmarkDialogController.open()
+   }
+ 
+-  private async onCheckmarkDialogAction(_value: CheckmarkValue, _notes: string): Promise<void> {
+-    // Preserve dialog interaction while leaving entry storage inert.
++  private async onCheckmarkDialogAction(value: CheckmarkValue, notes: string): Promise<void> {
++    const habitId = this.pendingCheckmarkHabitId
++    const dayIndex = this.pendingCheckmarkDayIndex
++    if (habitId >= 0 && dayIndex >= 0) {
++      await getHabitDatabase().insertOrUpdateEntry(
++        habitId,
++        TimestampUtils.daysAgo(dayIndex),
++        EntryToggle.fromCheckmarkValue(value),
++        notes
++      )
++      const visibleIndex = this.habits.findIndex((habit: HabitData) => habit.id === habitId)
++      if (visibleIndex >= 0 && dayIndex === 0) {
++        this.habits[visibleIndex].todayValue = value
++        this.habits = [...this.habits]
++      }
++      await this.loadHabits()
++    }
+     this.pendingCheckmarkHabitId = -1
+     this.pendingCheckmarkDayIndex = -1
+   }
+@@ -382,9 +412,10 @@ struct Index {
+             Checkbox()
+               .select(!this.hideCompleted)
+               .id('actionHideCompleted')
+-              .onChange((checked: boolean) => {
+-                // Preserve the filter control without applying completed-state filtering.
++              .onChange(async (checked: boolean) => {
+                 this.hideCompleted = !checked
++                await getPreferencesStore().setBoolean(PREF_SHOW_COMPLETED, checked)
++                await this.loadHabits()
+                 this.showFilterMenu = true
+               })
+             Text('Show completed')

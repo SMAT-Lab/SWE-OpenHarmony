@@ -1,0 +1,124 @@
+diff --git a/entry/src/main/ets/pages/ArticleReader.ets b/entry/src/main/ets/pages/ArticleReader.ets
+index ae3ae5c7ea74f5c07c7f2dce539488ee153a8f1a..a5ec53c31b29bf9733232f5aae88100c9cdf3ba0 100644
+--- a/entry/src/main/ets/pages/ArticleReader.ets
++++ b/entry/src/main/ets/pages/ArticleReader.ets
+@@ -25,7 +25,7 @@ struct ArticleReader {
+   @State isRead: boolean = false
+   @State htmlContent: string = ''
+   private webviewController: webview.WebviewController = new webview.WebviewController()
+-  private scrollSaveTimer: number = -1
++  private fetchGeneration: number = 0
+ 
+   async aboutToAppear() {
+     // Get article ID from router params
+@@ -59,6 +59,53 @@ struct ArticleReader {
+     }
+   }
+ 
++  aboutToDisappear() {
++    this.fetchGeneration++
++  }
++
++  private async toggleFullText(): Promise<void> {
++    if (this.fetchingFullText || this.article === null) {
++      return
++    }
++
++    if (this.fullTextMode) {
++      this.fullTextMode = false
++      this.fullTextError = ''
++      this.htmlContent = this.buildArticleHtml(this.article)
++      return
++    }
++
++    const requestedArticleId = this.articleId
++    const generation = ++this.fetchGeneration
++    this.fetchingFullText = true
++    this.fullTextError = ''
++    try {
++      const fullHtml = await SyncService.getInstance().fetchFullArticle(this.article.link)
++      // A late result must never be applied to another article or a page which
++      // has already been left.
++      if (generation !== this.fetchGeneration || requestedArticleId !== this.articleId) {
++        return
++      }
++      if (fullHtml.trim().length === 0) {
++        this.fullTextError = 'Full article unavailable. Showing the saved article.'
++        return
++      }
++      if (generation === this.fetchGeneration && requestedArticleId === this.articleId) {
++        this.fullTextMode = true
++        this.htmlContent = this.buildFullArticleHtml(fullHtml)
++      }
++    } catch (err) {
++      if (generation === this.fetchGeneration && requestedArticleId === this.articleId) {
++        this.fullTextError = 'Full article fetch failed. Showing the saved article.'
++      }
++      hilog.error(DOMAIN, TAG, 'Full article fetch failed: %{public}s', JSON.stringify(err))
++    } finally {
++      if (generation === this.fetchGeneration && requestedArticleId === this.articleId) {
++        this.fetchingFullText = false
++      }
++    }
++  }
++
+   build() {
+     Column() {
+       // Top App Bar
+@@ -101,6 +148,7 @@ struct ArticleReader {
+         .justifyContent(FlexAlign.Center)
+         .key('full_text_toggle')
+         .onClick(async () => {
++          await this.toggleFullText()
+         })
+ 
+         Row() {
+@@ -191,6 +239,29 @@ struct ArticleReader {
+           }
+           .layoutWeight(1)
+         }
++
++        if (this.fetchingFullText || this.fullTextError.length > 0) {
++          Row() {
++            if (this.fetchingFullText) {
++              LoadingProgress()
++                .width(20)
++                .height(20)
++                .color($r('app.color.primary'))
++                .margin({ right: 10 })
++            }
++            Text(this.fetchingFullText ? 'Fetching full article…' : this.fullTextError)
++              .fontSize(14)
++              .fontColor(this.fetchingFullText ? '#212121' : '#8b1a1a')
++              .layoutWeight(1)
++              .accessibilityText(this.fetchingFullText ? 'Fetching full article' : 'Full article unavailable')
++          }
++          .width('92%')
++          .padding(12)
++          .backgroundColor(this.fetchingFullText ? '#fff8e1' : '#ffebee')
++          .borderRadius(8)
++          .position({ x: '4%', y: 12 })
++          .zIndex(5)
++        }
+       }
+       .layoutWeight(1)
+ 
+diff --git a/entry/src/main/ets/service/SyncService.ets b/entry/src/main/ets/service/SyncService.ets
+index c11af474fcb40f1d521066ce419c2bba1f2dee90..d0a20c733571304ccd3a6021171bbb838e37945e 100644
+--- a/entry/src/main/ets/service/SyncService.ets
++++ b/entry/src/main/ets/service/SyncService.ets
+@@ -52,7 +52,13 @@ export class SyncService {
+   }
+ 
+   async fetchFullArticle(articleLink: string): Promise<string> {
+-  // Public shell stub: full-text fetch is intentionally absent.
++    // The benchmark shell deliberately has no network dependency. Keep this
++    // asynchronous so the reader can present a genuine pending state, then
++    // report the unavailable result without disturbing its current content.
++    await new Promise<void>((resolve: () => void) => {
++      setTimeout(resolve, 700)
++    })
++    hilog.warn(DOMAIN, TAG, 'Full article unavailable for %{public}s', articleLink)
+     return ''
+   }
+ }

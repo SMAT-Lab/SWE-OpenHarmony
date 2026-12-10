@@ -1,0 +1,23 @@
+diff --git a/entry/src/main/ets/components/MyExpensesShell.ets b/entry/src/main/ets/components/MyExpensesShell.ets
+index 43681c3..b8f3db8 100644
+--- a/entry/src/main/ets/components/MyExpensesShell.ets
++++ b/entry/src/main/ets/components/MyExpensesShell.ets
+@@ -575,7 +575,8 @@ struct BusinessFirstAccountSetupPage {
+           label: 'Currency',
+           value: 'US Dollar',
+           onSelect: () => {
+-            // Currency picker outcome is excised from Base.
++            this.getUIContext().getFocusController().clearFocus();
++            this.currencySheetVisible = true;
+           }
+         })
+         OutlinedTextField({ label: 'Label', value: 'Budget Book', onValueChange: this.onName })
+@@ -586,7 +587,7 @@ struct BusinessFirstAccountSetupPage {
+           .width('100%')
+           .textAlign(TextAlign.End)
+           .onClick(() => {
+-            // More-options expansion outcome is excised from Base.
++            this.advancedExpanded = !this.advancedExpanded;
+           })
+         if (this.advancedExpanded) {
+           ForEach(this.advancedFields, (field: string) => {

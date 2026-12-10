@@ -1,0 +1,103 @@
+diff --git a/entry/src/main/ets/pages/ArticleReader.ets b/entry/src/main/ets/pages/ArticleReader.ets
+index ae3ae5c7ea74f5c07c7f2dce539488ee153a8f1a..1d6af51ec7044d67312816600b8268ac3a7a2553 100644
+--- a/entry/src/main/ets/pages/ArticleReader.ets
++++ b/entry/src/main/ets/pages/ArticleReader.ets
+@@ -44,15 +44,14 @@ struct ArticleReader {
+       const articleRepo = ArticleRepository.getInstance()
+       const article = await articleRepo.getArticleById(this.articleId)
+       if (article !== null) {
++        await articleRepo.markRead(article.id)
++        this.isRead = true
++        article.unread = false
+         this.article = article
+         this.isBookmarked = article.bookmarked
+-        this.isRead = false
+         this.feedTitle = article.feedTitle
+         this.fullTextMode = article.fullTextDownloaded
+         this.htmlContent = this.buildArticleHtml(article)
+-
+-        // await articleRepo.markRead(article.id)
+-        // this.isRead = true
+       }
+     } catch (err) {
+       hilog.error(DOMAIN, TAG, 'Load article failed: %{public}s', JSON.stringify(err))
+diff --git a/entry/src/main/ets/pages/FeedList.ets b/entry/src/main/ets/pages/FeedList.ets
+index 975270ee0a7f80a4472fcd2abe04e0124e7d5b60..35ebeda586ebb70503ee8620c43fe13abc801b89 100644
+--- a/entry/src/main/ets/pages/FeedList.ets
++++ b/entry/src/main/ets/pages/FeedList.ets
+@@ -454,9 +454,12 @@ struct FeedList {
+     .width('100%')
+     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+     .alignItems(VerticalAlign.Center)
+-    .onClick(() => {
+-      // const articleRepo = ArticleRepository.getInstance()
+-      // articleRepo.markRead(article.id)
++    .onClick(async () => {
++      await ArticleRepository.getInstance().markRead(article.id)
++      if (this.currentFilter === 'Unread' && !this.filterSaved && !this.filterRead) {
++        this.articles = this.articles.filter(item => item.id !== article.id)
++      }
++      this.feedDataVersion++
+       router.pushUrl({
+         url: 'pages/ArticleReader',
+         params: { articleId: article.id }
+@@ -920,7 +923,12 @@ struct FeedList {
+     Column() {
+       this.ContextMenuItem('Mark Above as Read', async () => {})
+       this.ContextMenuItem('Mark Below as Read', async () => {})
+-      this.ContextMenuItem('Toggle Bookmark', async () => {})
++      this.ContextMenuItem('Toggle Bookmark', async () => {
++        if (this.selectedArticleIdForContext > 0) {
++          await ArticleRepository.getInstance().toggleBookmark(this.selectedArticleIdForContext)
++          await this.loadArticles()
++        }
++      })
+     }
+     .width(260)
+     .backgroundColor('#ffffff')
+diff --git a/entry/src/main/ets/repository/ArticleRepository.ets b/entry/src/main/ets/repository/ArticleRepository.ets
+index aabce567ff49470af97fe15cc8e8c118acc67a02..77632a720b9881d08a70a4af9e86bd1ab55a25a6 100644
+--- a/entry/src/main/ets/repository/ArticleRepository.ets
++++ b/entry/src/main/ets/repository/ArticleRepository.ets
+@@ -154,7 +154,13 @@ export class ArticleRepository {
+   }
+ 
+   async markRead(articleId: number): Promise<void> {
+-  // Public shell stub: read state mutation is intentionally absent.
++    const store = this.getStore()
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('id', articleId)
++    const values: relationalStore.ValuesBucket = {
++      unread: 0,
++    }
++    await store.update(values, predicates)
+   }
+ 
+   async markUnread(articleId: number): Promise<void> {
+@@ -162,12 +168,23 @@ export class ArticleRepository {
+   }
+ 
+   async toggleBookmark(articleId: number): Promise<boolean> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
+-    return false
++    const article = await this.getArticleById(articleId)
++    if (article === null) {
++      return false
++    }
++    const bookmarked = !article.bookmarked
++    await this.setBookmarked(articleId, bookmarked)
++    return bookmarked
+   }
+ 
+   async setBookmarked(articleId: number, bookmarked: boolean): Promise<void> {
+-  // Public shell stub: bookmark mutation is intentionally absent.
++    const store = this.getStore()
++    const predicates = new relationalStore.RdbPredicates('feed_items')
++    predicates.equalTo('id', articleId)
++    const values: relationalStore.ValuesBucket = {
++      bookmarked: bookmarked ? 1 : 0,
++    }
++    await store.update(values, predicates)
+   }
+ 
+   async toggleReadStatus(articleId: number): Promise<boolean> {

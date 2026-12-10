@@ -1,0 +1,85 @@
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index c890d8f3c39e9135e8f8e9ee6c8fbcbbcfbdfc47..73287122af8fc19acc3a641081317158fdea4e13 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -34,6 +34,12 @@ const PAGE_BG: string = '#FAFAFA';
+ const SCRIM: string = '#66000000';
+ const EDITOR_FIXTURE_TEXT: string = 'Amaze sample note with resume resume markers';
+ 
++// The benchmark file models a real saved file. Keep its last committed contents in
++// application storage so reopening the ability after a process stop restores the
++// same file rather than recreating the neutral fixture.
++PersistentStorage.persistProp('readmeSavedText', EDITOR_FIXTURE_TEXT);
++PersistentStorage.persistProp('resumeReadmeEditor', false);
++
+ const MAIN_STATES: string[] = [
+   'main_default',
+   'main_drawer_open',
+@@ -74,7 +80,10 @@ struct Index {
+   @State private selectedNames: string[] = [];
+   @State private selectionAnchorNames: string[] = [];
+   @State private selectionCriteriaOpen: boolean = false;
++  @StorageLink('readmeSavedText') private savedEditorText: string = EDITOR_FIXTURE_TEXT;
++  @StorageLink('resumeReadmeEditor') private resumeReadmeEditor: boolean = false;
+   @State private editorText: string = EDITOR_FIXTURE_TEXT;
++  @State private editorDirty: boolean = false;
+ 
+   private readonly files: FileRow[] = [
+     { name: 'Alarms', date: 'Jun 25 | 1:32 PM', kind: 'folder' },
+@@ -264,7 +273,10 @@ struct Index {
+   ];
+ 
+   aboutToAppear(): void {
+-    this.resetScenarioState(this.stateForBenchmarkSurface(getBenchmarkLaunch().surface));
++    const requestedSurface: string = getBenchmarkLaunch().surface;
++    const initialState: string = requestedSurface.length === 0 && this.resumeReadmeEditor ?
++      'text_editor' : this.stateForBenchmarkSurface(requestedSurface);
++    this.resetScenarioState(initialState);
+   }
+ 
+   private stateForBenchmarkSurface(surface: string): string {
+@@ -299,7 +311,8 @@ struct Index {
+     this.selectedNames = [];
+     this.selectionAnchorNames = [];
+     this.selectionCriteriaOpen = false;
+-    this.editorText = EDITOR_FIXTURE_TEXT;
++    this.editorText = this.savedEditorText;
++    this.editorDirty = false;
+   }
+ 
+   private setState(state: string): void {
+@@ -396,6 +409,13 @@ struct Index {
+       this.navigateFolderUp();
+       return;
+     }
++    if (this.stateId === 'text_editor') {
++      if (this.editorDirty) {
++        this.setState('text_unsaved_dialog');
++        return;
++      }
++      this.resumeReadmeEditor = false;
++    }
+     this.setState(this.parentForState(this.stateId));
+   }
+ 
+@@ -837,6 +857,9 @@ struct Index {
+ 
+   private handleTextEditorAction(label: string): void {
+     if (label === 'Save') {
++      this.savedEditorText = this.editorText;
++      this.editorDirty = false;
++      this.resumeReadmeEditor = true;
+       this.recordAction(label);
+     } else if (label === 'Details') {
+       this.setActionState('text_details_sheet', 'Text file properties');
+@@ -2360,7 +2383,9 @@ struct Index {
+         .padding({ left: 16, right: 16 })
+         .accessibilityText('Main text edit field')
+         .accessibilityDescription('Main text edit field')
+-        .onChange((_value: string) => {
++        .onChange((value: string) => {
++          this.editorText = value;
++          this.editorDirty = this.editorText !== this.savedEditorText;
+           this.recordAction('Text edit');
+         })
+       List({ space: 4 }) {

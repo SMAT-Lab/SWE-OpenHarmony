@@ -1,0 +1,184 @@
+diff --git a/entry/src/main/ets/model/HabitDatabase.ets b/entry/src/main/ets/model/HabitDatabase.ets
+index 3bc158be07f21a47b92e6c328382c0fb27293dac..3296fef0176c5efbb961717324dff8e4fd5bd583 100644
+--- a/entry/src/main/ets/model/HabitDatabase.ets
++++ b/entry/src/main/ets/model/HabitDatabase.ets
+@@ -6,6 +6,7 @@
+ // never truly stored — subsequent queries still return only the seeded set.
+ 
+ import { HabitData, HabitType, CheckmarkValue, TargetType } from './HabitData'
++import { preferences } from '@kit.ArkData'
+ 
+ // Entry record type
+ export interface EntryRecord {
+@@ -86,6 +87,7 @@ export class HabitDatabase {
+   // @feature:SPEC-DB — in-memory store; never touches SQLite
+   private habits: HabitData[] = []
+   private entries: EntryRecord[] = []
++  private statePrefs: preferences.Preferences | null = null
+   private nextHabitId: number = 10
+   private nextEntryId: number = 100
+   private seedMode: boolean = false
+@@ -94,6 +96,10 @@ export class HabitDatabase {
+     // @feature:SPEC-DB - plain launch mirrors the gold app's mock seed data.
+     this.habits = JSON.parse(JSON.stringify(MOCK_HABITS)) as HabitData[]
+     this.entries = buildMockEntries()
++    this.statePrefs = await preferences.getPreferences(context, 'uhabits_habit_state')
++    for (const habit of this.habits) {
++      habit.archived = await this.statePrefs.get(`archived_${habit.id}`, false) as boolean
++    }
+     this.resetIds()
+   }
+ 
+@@ -214,15 +220,16 @@ export class HabitDatabase {
+   }
+ 
+   async setHabitArchived(habitId: number, archived: boolean): Promise<void> {
+-    if (this.seedMode) {
+-      for (const habit of this.habits) {
+-        if (habit.id === habitId) {
+-          habit.archived = archived
+-          return
++    for (const habit of this.habits) {
++      if (habit.id === habitId) {
++        habit.archived = archived
++        if (this.statePrefs !== null) {
++          await this.statePrefs.put(`archived_${habitId}`, archived)
++          await this.statePrefs.flush()
+         }
++        return
+       }
+     }
+-    // @feature:SPEC-DB — No-op; archive state doesn't persist
+   }
+ 
+   async updateHabitPosition(habitId: number, position: number): Promise<void> {
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index 680354b9a0ed992921b5a0d376d0b16b9ecf9261..7324020068a736cc8f7ee5e9492cfb61123dcb59 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -103,7 +103,7 @@ struct Index {
+ 
+   private async loadPreferences(): Promise<void> {
+     const prefs = getPreferencesStore()
+-    this.hideArchived = !(await prefs.getBoolean(PREF_SHOW_ARCHIVED, true))
++    this.hideArchived = !(await prefs.getBoolean(PREF_SHOW_ARCHIVED, false))
+     this.hideCompleted = !(await prefs.getBoolean(PREF_SHOW_COMPLETED, true))
+     this.shortToggle = await prefs.getBoolean(PREF_SHORT_TOGGLE, false)
+     this.skipEnabled = await prefs.getBoolean(PREF_SKIP_ENABLED, false)
+@@ -152,6 +152,9 @@ struct Index {
+     // @feature:uhabits_005_filter-sort-spec excised from public shell.
+     // Keep the toolbar controls visible, but leave list filtering for agents to implement.
+     let filtered = habits
++    if (this.hideArchived) {
++      filtered = filtered.filter((habit: HabitData) => !habit.archived)
++    }
+     this.allCompletedHidden = false
+ 
+     // @feature:uhabits_005_filter-sort-spec — presentation controls remain,
+@@ -342,7 +345,7 @@ struct Index {
+       // Selection mode toolbar
+       if (this.isSelectionMode) {
+         Row() {
+-          Text('Selection')
++          Text(`${this.selectedHabitIds.length} selected`)
+             .fontSize(16)
+             .fontColor(Color.White)
+             .layoutWeight(1)
+@@ -363,36 +366,55 @@ struct Index {
+               this.colorPickerController.open()
+             })
+ 
+-          Text('Archive')
+-            .id('actionArchive')
+-            .fontSize(14)
+-            .fontColor(Color.White)
+-            .margin({ right: 16 })
+-            .onClick(async () => {
+-              const db = getHabitDatabase()
+-              for (const id of this.selectedHabitIds) {
+-                await db.setHabitArchived(id, true)
+-              }
+-              promptAction.showToast({ message: 'archived' })
+-              this.isSelectionMode = false
+-              this.selectedHabitIds = []
+-              await this.loadHabits()
+-            })
+-
+-          Text('Unarchive')
+-            .fontSize(14)
+-            .fontColor(Color.White)
+-            .margin({ right: 16 })
+-            .onClick(async () => {
+-              const db = getHabitDatabase()
+-              for (const id of this.selectedHabitIds) {
+-                await db.setHabitArchived(id, false)
+-              }
+-              promptAction.showToast({ message: 'unarchived' })
+-              this.isSelectionMode = false
+-              this.selectedHabitIds = []
+-              await this.loadHabits()
+-            })
++          if (this.selectedHabitIds.every((habitId: number) => {
++            const habit = this.habits.find((item: HabitData) => item.id === habitId)
++            return habit !== undefined && habit.archived
++          })) {
++            Text('Unarchive')
++              .fontSize(14)
++              .fontColor(Color.White)
++              .margin({ right: 16 })
++              .onClick(async () => {
++                const selectedIds = [...this.selectedHabitIds]
++                const db = getHabitDatabase()
++                for (const id of selectedIds) {
++                  await db.setHabitArchived(id, false)
++                }
++                this.isSelectionMode = false
++                this.selectedHabitIds = []
++                await this.loadHabits()
++                promptAction.showToast({ message: selectedIds.length === 1 ? 'Habit unarchived' : 'Habits unarchived' })
++              })
++          } else {
++            Text('Archive')
++              .id('actionArchive')
++              .fontSize(14)
++              .fontColor(Color.White)
++              .margin({ right: 16 })
++              .onClick(() => {
++                AlertDialog.show({
++                  title: 'Archive selected habits?',
++                  message: 'Archive the selected habits?',
++                  buttons: [
++                    { value: 'No', action: () => {} },
++                    {
++                      value: 'Yes',
++                      action: async () => {
++                        const selectedIds = [...this.selectedHabitIds]
++                        const db = getHabitDatabase()
++                        for (const id of selectedIds) {
++                          await db.setHabitArchived(id, true)
++                        }
++                        this.isSelectionMode = false
++                        this.selectedHabitIds = []
++                        await this.loadHabits()
++                        promptAction.showToast({ message: selectedIds.length === 1 ? 'Habit archived' : 'Habits archived' })
++                      }
++                    }
++                  ]
++                })
++              })
++          }
+ 
+           Text('Delete')
+             .id('actionDelete')
+@@ -685,10 +707,8 @@ struct Index {
+               .gesture(
+                 LongPressGesture()
+                   .onAction(() => {
+-                    // Preserve the long-press interaction route without completing
+-                    // the scored selection state; Gold restores selected count/actions.
+                     this.isSelectionMode = true
+-                    this.selectedHabitIds = []
++                    this.selectedHabitIds = [habit.id]
+                   })
+               )
+             }, (habit: HabitData) => `${habit.id}`)
