@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SWE-OpenHarmony: Benchmarking AI Coding Agents for Implementing OpenHarmony Apps</title>
+  <meta name="description" content="SWE-OpenHarmony (AAAI 2027): 70 executable Specs, 7 OpenHarmony UI Bases, and 301 device-verified Hypium functional points built via HomeTrans." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top">
+        <span class="nav-dot"></span>
+        <span>SWE-OpenHarmony</span>
+      </a>
+      <div class="nav-links">
+        <a href="#leaderboard">Leaderboard</a>
+        <a href="#overview">Overview</a>
+        <a href="#dataset">Dataset</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#citation">Citation</a>
+      </div>
+    </div>
+  </nav>
+
+  <header id="top" class="hero">
+    <div class="container">
+      <div class="venue-badge">AAAI 2027 &middot; Main Technical Track</div>
+      <h1>SWE-OpenHarmony: Benchmarking AI Coding Agents for Implementing OpenHarmony Apps</h1>
+      <p class="hero-subtitle">
+        Executable application-level coding tasks for an emerging mobile ecosystem, constructed via cross-ecosystem transfer (<strong>HomeTrans</strong>) and verified through device-level Hypium GUI tests.
+      </p>
+
+      <div class="authors">
+        <span class="author">Zhihao Lin<sup>1&dagger;&sect;</sup>,</span>
+        <span class="author">Han Hu<sup>2&dagger;&ddagger;</sup>,</span>
+        <span class="author">Mingyi Zhou<sup>1</sup>,</span>
+        <span class="author">Yue Li<sup>1</sup>,</span>
+        <span class="author">Kui Liu<sup>3</sup>,</span>
+        <span class="author">Gang Fan<sup>2</sup>,</span>
+        <span class="author">Li Li<sup>1*</sup></span>
+      </div>
+      <div class="affiliations">
+        <span><sup>1</sup>Beihang University</span>
+        <span><sup>2</sup>Huawei Hong Kong Research Center</span>
+        <span><sup>3</sup>Huawei Technologies Ltd.</span>
+      </div>
+      <div class="author-notes">
+        <sup>&sect;</sup>Work done during internship at Huawei. &nbsp;&middot;&nbsp;
+        <sup>&dagger;</sup>Equal contribution. &nbsp;&middot;&nbsp;
+        <sup>&ddagger;</sup>Project leader. &nbsp;&middot;&nbsp;
+        <sup>*</sup>Corresponding author: lilicoding@ieee.org
+      </div>
+
+      <div class="cta-row">
+        <a class="btn primary" href="https://arxiv.org/abs/2612.20489" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          arXiv (2612.20489)
+        </a>
+        <a class="btn" href="https://github.com/SMAT-Lab/SWE-OpenHarmony" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+          GitHub Code
+        </a>
+        <a class="btn" href="https://huggingface.co/datasets/mathieu123/SWE-OpenHarmony" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          Hugging Face Dataset
+        </a>
+        <a class="btn" href="https://gitcode.com/SMAT/HomeTrans" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          HomeTrans Construction
+        </a>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value">70</div>
+          <div class="stat-label">Executable Specs</div>
+          <div class="stat-sub">100% source-traced &amp; audited</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">301</div>
+          <div class="stat-label">Functional Points</div>
+          <div class="stat-sub">Device-level Hypium assertions</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">7</div>
+          <div class="stat-label">OpenHarmony UI Bases</div>
+          <div class="stat-sub">ArkTS Stage-model projects</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">560</div>
+          <div class="stat-label">Evaluated Agent Runs</div>
+          <div class="stat-sub">4 frontier models &times; 2 harnesses</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section id="leaderboard">
+    <div class="container">
+      <div class="section-header">
+        <h2>Leaderboard</h2>
+        <p>
+          Evaluation across 70 Specs (301 functional points) on an OpenHarmony API 21 emulator (OpenHarmony CLT 6.1.1 Release). Click any column header to sort.
+        </p>
+      </div>
+
+      <div class="gap-card">
+        <div class="gap-title">
+          <h3>The Buildability vs. Behavioral Completion Gap (Across All 560 Runs)</h3>
+          <span><strong>510 / 521</strong> edited projects compile (97.9%), yet only <strong>50 / 560</strong> runs (8.9%) fully resolve their Spec.</span>
+        </div>
+        <div class="gap-bar" aria-label="Outcome breakdown across 560 runs">
+          <div class="gap-seg-full" style="width: 8.93%" title="Full Resolved: 50 (8.9%)"></div>
+          <div class="gap-seg-incomplete" style="width: 82.14%" title="Compiled but Incomplete: 460 (82.1%)"></div>
+          <div class="gap-seg-bf" style="width: 1.96%" title="Build Failure: 11 (2.0%)"></div>
+          <div class="gap-seg-nd" style="width: 6.96%" title="No Diff: 39 (7.0%)"></div>
+        </div>
+        <div class="gap-legend">
+          <span class="gap-legend-item"><span class="swatch gap-seg-full"></span>Full Resolved: 50 (8.9%)</span>
+          <span class="gap-legend-item"><span class="swatch gap-seg-incomplete"></span>Compiled but Incomplete: 460 (82.1%)</span>
+          <span class="gap-legend-item"><span class="swatch gap-seg-bf"></span>Build Failure: 11 (2.0%)</span>
+          <span class="gap-legend-item"><span class="swatch gap-seg-nd"></span>No Diff: 39 (7.0%)</span>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="filter-pills" role="tablist" aria-label="Filter by agent harness">
+          <button class="pill active" data-agent="all">All Harnesses (8)</button>
+          <button class="pill" data-agent="OpenCode">OpenCode (4)</button>
+          <button class="pill" data-agent="Pi">Pi (4)</button>
+        </div>
+        <div class="table-note">
+          ND/BF/TF = No-Diff / Build-Failure / Compiled-but-Incomplete &middot; Tokens in millions per run
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="leaderboard-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Model</th>
+              <th>Agent</th>
+              <th class="num sortable" data-sort="points_pct">Functional Points (/301) &#x21C5;</th>
+              <th class="num sortable" data-sort="full_resolved">Full Resolved (/70) &#x21C5;</th>
+              <th class="num">ND / BF / TF</th>
+              <th class="num sortable" data-sort="tokens_output_m">Tokens/run (NC / C / Out) &#x21C5;</th>
+              <th class="num sortable" data-sort="avg_sec">Avg. Time (s) &#x21C5;</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body">
+            <tr><td colspan="8" style="text-align:center;color:#64748b;">Loading leaderboard...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="overview" class="alt">
+    <div class="container">
+      <div class="section-header">
+        <h2>Abstract &amp; HomeTrans Protocol</h2>
+        <p>
+          How HomeTrans transfers Android source and runtime evidence into verified, target-native OpenHarmony task packages when target-side development histories are scarce.
+        </p>
+      </div>
+
+      <div class="abstract-box" style="margin-bottom: 1.75rem;">
+        Benchmarks on mature mobile platforms can recover executable tasks from applications and development histories. Emerging platforms often lack these histories, yet each application task requires a runnable scaffold, an agent-visible behavioral contract, device-executable tests, and a verified implementation. We call this linked set a <strong>task package</strong> and its contract the <strong>public Spec</strong>. Building it is costly because correctness must be exercised through device-level GUI workflows. We present <strong>HomeTrans</strong>, a cross-ecosystem benchmark-construction protocol that transfers Android source and runtime evidence into target-native OpenHarmony task packages. Its four phases align the UI, extract functional points and requirements, generate Hypium tests, and use test-driven development to construct a UI Base, public Spec, evaluator, and gold implementation. A task is admitted only when every functional-point test reaches its target control, passes on gold, and fails behaviorally on the UI Base.
+      </div>
+
+      <div class="fig-card">
+        <img src="assets/figure2_pipeline_validation.png" alt="HomeTrans four-phase construction pipeline and admission validation" loading="lazy" />
+        <div class="fig-caption">
+          <strong>Figure 2 — HomeTrans Construction Pipeline.</strong> Four phases convert Android source and runtime evidence into a runnable OpenHarmony UI Base, public Spec, Hypium evaluator, and gold implementation gated by <code>FAIL_TO_PASS</code> behavioral admission (301/301 pass on gold, 0/301 pass on UI Base across three admission runs).
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="fig-card">
+          <img src="assets/figure1_motivation_keyidea.png" alt="Motivation and key idea of cross-ecosystem benchmark construction" loading="lazy" />
+          <div class="fig-caption">
+            <strong>Figure 1 — Motivation &amp; Key Idea.</strong> Overcoming the cold-start benchmark bottleneck in emerging ecosystems without relying on mature target-side commit histories.
+          </div>
+        </div>
+        <div class="fig-card">
+          <img src="assets/figure3_task_quality.png" alt="Source grounding and Hypium behavioral validation example on Feeder" loading="lazy" />
+          <div class="fig-caption">
+            <strong>Figure 3 — Source Grounding &amp; Behavioral Validation.</strong> A Feeder task links observed Android outcomes to Spec clauses and device-level Hypium assertions.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dataset">
+    <div class="container">
+      <div class="section-header">
+        <h2>Benchmark Scope: 7 Application Clusters</h2>
+        <p>
+          Each application cluster shares one OpenHarmony ArkTS UI Base (1,743&ndash;4,997 LOC) and includes 10 independently completable Specs covering state transitions, persistence, navigation, collection logic, and external I/O.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Application</th>
+              <th>Domain</th>
+              <th>Source Version</th>
+              <th>License</th>
+              <th class="num">Android Scale (Stars / Files / KLOC)</th>
+              <th class="num">Base Files</th>
+              <th class="num">Base LOC</th>
+              <th class="num">Specs</th>
+              <th class="num">Functional Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="model-name">Amaze</td><td>File management</td><td class="mono">3.11.2</td><td>GPL-3.0</td><td class="num mono">6,280 / 434 / 75.9</td><td class="num">4</td><td class="num">3,242</td><td class="num">10</td><td class="num"><strong>40</strong></td></tr>
+            <tr><td class="model-name">Feeder</td><td>RSS/Atom reading</td><td class="mono">2.21.1</td><td>GPL-3.0</td><td class="num mono">2,916 / 240 / 46.7</td><td class="num">20</td><td class="num">4,481</td><td class="num">10</td><td class="num"><strong>32</strong></td></tr>
+            <tr><td class="model-name">Markor</td><td>Markdown / to-do</td><td class="mono">2.16.1</td><td>Apache-2.0</td><td class="num mono">5,867 / 125 / 36.7</td><td class="num">13</td><td class="num">1,743</td><td class="num">10</td><td class="num"><strong>54</strong></td></tr>
+            <tr><td class="model-name">MyExpenses</td><td>Personal finance</td><td class="mono">4.1.0.pre</td><td>GPL-3.0</td><td class="num mono">1,156 / 760 / 141.2</td><td class="num">15</td><td class="num">3,390</td><td class="num">10</td><td class="num"><strong>35</strong></td></tr>
+            <tr><td class="model-name">Notally</td><td>Notes / checklists</td><td class="mono">6.2</td><td>GPL-3.0</td><td class="num mono">2,144 / 106 / 8.1</td><td class="num">3</td><td class="num">2,284</td><td class="num">10</td><td class="num"><strong>38</strong></td></tr>
+            <tr><td class="model-name">Quillpad</td><td>Markdown notes</td><td class="mono">1.5.12</td><td>GPL-3.0</td><td class="num mono">1,344 / 165 / 14.9</td><td class="num">21</td><td class="num">4,997</td><td class="num">10</td><td class="num"><strong>54</strong></td></tr>
+            <tr><td class="model-name">UHabits</td><td>Habit tracking</td><td class="mono">2.3.1</td><td>GPL-3.0</td><td class="num mono">10,048 / 162 / 20.3</td><td class="num">27</td><td class="num">4,467</td><td class="num">10</td><td class="num"><strong>48</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart" class="alt">
+    <div class="container">
+      <div class="section-header">
+        <h2>Quick Start &amp; Reproducibility</h2>
+        <p>
+          Clone the evaluation repository, download verified Gold HAP artifacts, or load the structured dataset directly via Hugging Face <code>datasets</code>.
+        </p>
+      </div>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>Shell &mdash; Preflight &amp; Gold HAP Verification</span>
+          <button class="copy-btn" data-copy-target="code-cli">Copy</button>
+        </div>
+        <pre id="code-cli">git clone https://github.com/SMAT-Lab/SWE-OpenHarmony.git
+cd SWE-OpenHarmony
+python scripts/dataset_preflight.py               # Verify 70 Specs / 301 methods / 7 UI Bases
+python scripts/download_gold_haps.py              # Download &amp; verify 70 Gold HAPs from Hugging Face
+python scripts/dataset_preflight.py --require-gold-haps</pre>
+      </div>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>Python &mdash; Load Manifest via Hugging Face Datasets</span>
+          <button class="copy-btn" data-copy-target="code-hf">Copy</button>
+        </div>
+        <pre id="code-hf">from datasets import load_dataset
+
+ds = load_dataset("mathieu123/SWE-OpenHarmony", split="test")
+print(len(ds), ds[0]["spec_id"])</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="citation">
+    <div class="container">
+      <div class="section-header">
+        <h2>Citation</h2>
+        <p>If you use SWE-OpenHarmony or HomeTrans in your research, please cite our AAAI 2027 paper:</p>
+      </div>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>BibTeX</span>
+          <button class="copy-btn" data-copy-target="code-bibtex">Copy</button>
+        </div>
+        <pre id="code-bibtex">@inproceedings{lin2027sweopenharmony,
+  title     = {SWE-OpenHarmony: Benchmarking AI Coding Agents for Implementing OpenHarmony Apps},
+  author    = {Zhihao Lin and Han Hu and Mingyi Zhou and Yue Li and Kui Liu and Gang Fan and Li Li},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence (AAAI)},
+  year      = {2027},
+  eprint    = {2612.20489},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SE}
+}</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      SWE-OpenHarmony &middot; SMAT Lab, Beihang University &amp; Huawei &middot;
+      <a href="https://github.com/SMAT-Lab/SWE-OpenHarmony" target="_blank" rel="noopener">GitHub</a> &middot;
+      <a href="https://arxiv.org/abs/2612.20489" target="_blank" rel="noopener">arXiv</a> &middot;
+      <a href="https://huggingface.co/datasets/mathieu123/SWE-OpenHarmony" target="_blank" rel="noopener">Hugging Face</a>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <img id="lightbox-img" src="" alt="Expanded figure preview" />
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

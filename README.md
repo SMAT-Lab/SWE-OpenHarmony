@@ -5,6 +5,8 @@ Official benchmark, evaluators, reference patches, and **HomeTrans** cross-ecosy
 > **SWE-OpenHarmony: Benchmarking AI Coding Agents for Implementing OpenHarmony Apps**  
 > Zhihao Lin, Han Hu, Mingyi Zhou, Yue Li, Kui Liu, Gang Fan, Li Li
 
+- **Project Website & Leaderboard**: https://smat-lab.github.io/SWE-OpenHarmony/
+- **Paper (arXiv)**: https://arxiv.org/abs/2612.20489
 - **Code & Evaluators**: https://github.com/SMAT-Lab/SWE-OpenHarmony
 - **Dataset & Prebuilt Gold HAPs (Hugging Face)**: https://huggingface.co/datasets/mathieu123/SWE-OpenHarmony
 - **Pinned UI Base Repositories**: https://github.com/swe-openharmony
